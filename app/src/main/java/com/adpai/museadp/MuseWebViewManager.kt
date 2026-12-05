@@ -1,4 +1,4 @@
-package com.museai.container
+package com.adpai.museadp
 
 import android.annotation.SuppressLint
 import android.app.DownloadManager
@@ -23,8 +23,8 @@ import android.widget.Toast
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
-import com.museai.container.ui.MuseAccount
-import com.museai.container.ui.MuseUsageQuota
+import com.adpai.museadp.ui.MuseAccount
+import com.adpai.museadp.ui.MuseUsageQuota
 import org.json.JSONObject
 
 class MuseWebViewManager {

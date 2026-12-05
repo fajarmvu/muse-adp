@@ -1,4 +1,4 @@
-package com.museai.container.ui
+package com.adpai.museadp.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background

@@ -14,11 +14,11 @@ val keystoreProperties = Properties().apply {
 }
 
 android {
-    namespace = "com.museai.container"
+    namespace = "com.adpai.museadp"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.museai.container"
+        applicationId = "com.adpai.museadp"
         minSdk = 26
         targetSdk = 34
         versionCode = 5

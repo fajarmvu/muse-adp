@@ -1,4 +1,4 @@
-package com.museai.container.ui
+package com.adpai.museadp.ui
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -292,7 +292,7 @@ private fun AccountsPage(
         item(key = "accounts_header", contentType = "header") {
             MonitorHeaderBlock(
                 eyebrow = "MUSE MULTI • CONSOLE",
-                title = "Muse Multi",
+                title = "Muse ADP",
                 subtitle = "Multi-Profile Container • muse.ai",
                 telemetry = telemetry,
                 onRefresh = onRefreshTelemetry

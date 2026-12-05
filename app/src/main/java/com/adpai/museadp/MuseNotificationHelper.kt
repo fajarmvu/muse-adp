@@ -1,4 +1,4 @@
-package com.museai.container
+package com.adpai.museadp
 
 import android.Manifest
 import android.app.NotificationChannel

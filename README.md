@@ -1,8 +1,10 @@
-# Muse Multi
+# Muse ADP
 
-**Muse Multi** (`com.museai.container`) adalah aplikasi Android native (Kotlin + Jetpack Compose) yang berfungsi sebagai *container multi-akun* untuk `https://muse.ai`, dengan isolasi sesi penuh per profil melalui `androidx.webkit` (`ProfileStore` & `WebViewCompat.setProfile`). UI memakai gaya **Neo-Bento**.
+**Muse ADP** (`com.adpai.museadp`) adalah aplikasi Android native (Kotlin + Jetpack Compose) yang berfungsi sebagai *container multi-akun* untuk `https://muse.ai`, dengan isolasi sesi penuh per profil melalui `androidx.webkit` (`ProfileStore` & `WebViewCompat.setProfile`). UI memakai gaya **Neo-Bento**.
 
 > **Versi saat ini:** `v1.3.1` (`versionCode 5`)
+> **Fork / atribusi:** Muse ADP adalah fork dari [Muse Multi](https://github.com/gustitriprayoga/muse-multi) oleh gustitriprayoga (upstream v1.3.1, commit `b458c1c`), yang di-rebrand ke paket `com.adpai.museadp` dan nama aplikasi "Muse ADP" oleh AdPai. Repo upstream tidak menyertakan file LICENSE, jadi tidak ada lisensi yang diubah di sini — atribusi ini dipertahankan apa adanya.
+
 
 ---
 
@@ -43,7 +45,7 @@
 app/src/main/
 ├── AndroidManifest.xml
 ├── proguard-rules.pro
-├── java/com/museai/container/
+├── java/com/adpai/museadp/
 │   ├── MainActivity.kt              # Entry point, state, lifecycle & handler deep-link notifikasi
 │   ├── MuseWebViewManager.kt        # Multi-profile WebView pool, cookie, download & triggerWebAction
 │   ├── MuseNotificationHelper.kt    # Channel, notifikasi pesan masuk & approval + PendingIntent per akun

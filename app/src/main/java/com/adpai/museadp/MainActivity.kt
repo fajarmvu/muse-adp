@@ -1,4 +1,4 @@
-package com.museai.container
+package com.adpai.museadp
 
 import android.Manifest
 import android.app.Activity
@@ -23,17 +23,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
-import com.museai.container.ui.AccountFilter
-import com.museai.container.ui.AccountStatus
-import com.museai.container.ui.AccountSwitcherScreen
-import com.museai.container.ui.AddAccountSheet
-import com.museai.container.ui.DailyActivityPoint
-import com.museai.container.ui.HomeTab
-import com.museai.container.ui.HomeTelemetry
-import com.museai.container.ui.MuseAccount
-import com.museai.container.ui.MuseUsageQuota
-import com.museai.container.ui.MuseVaultTheme
-import com.museai.container.ui.WebViewWorkspaceScreen
+import com.adpai.museadp.ui.AccountFilter
+import com.adpai.museadp.ui.AccountStatus
+import com.adpai.museadp.ui.AccountSwitcherScreen
+import com.adpai.museadp.ui.AddAccountSheet
+import com.adpai.museadp.ui.DailyActivityPoint
+import com.adpai.museadp.ui.HomeTab
+import com.adpai.museadp.ui.HomeTelemetry
+import com.adpai.museadp.ui.MuseAccount
+import com.adpai.museadp.ui.MuseUsageQuota
+import com.adpai.museadp.ui.MuseVaultTheme
+import com.adpai.museadp.ui.WebViewWorkspaceScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
