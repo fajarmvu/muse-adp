@@ -69,6 +69,39 @@ object MuseNotificationHelper {
         }
     }
 
+    /**
+     * "Muse selesai menjawab": pakai channel & id notifikasi yang sama dengan
+     * pesan masuk, supaya satu balasan tidak menghasilkan dua notifikasi —
+     * yang terakhir menggantikan yang sebelumnya.
+     */
+    fun showReplyDone(
+        context: Context,
+        accountId: String,
+        accountLabel: String,
+        preview: String
+    ) {
+        if (!canPostNotifications(context)) return
+        ensureChannels(context)
+
+        val contentText = preview.trim().ifEmpty { "Muse selesai menjawab di akun $accountLabel" }
+        val pendingIntent = buildAccountPendingIntent(context, accountId, requestCodeOffset = 100)
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_MESSAGES)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("$accountLabel • Selesai Menjawab")
+            .setContentText(contentText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(contentText))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+            .build()
+
+        runCatching {
+            NotificationManagerCompat.from(context)
+                .notify(("msg_$accountId").hashCode(), notification)
+        }
+    }
+
     fun showApprovalAlert(
         context: Context,
         accountId: String,

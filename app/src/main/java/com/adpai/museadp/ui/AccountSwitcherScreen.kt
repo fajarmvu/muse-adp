@@ -94,6 +94,8 @@ fun AccountSwitcherScreen(
     onDeleteAccount: (MuseAccount) -> Unit,
     onCloseWarmTab: (MuseAccount) -> Unit,
     onCloseAllWarmTabs: () -> Unit,
+    appVersion: String = "",
+    onCheckUpdate: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var renamingAccount by remember { mutableStateOf<MuseAccount?>(null) }
@@ -127,7 +129,9 @@ fun AccountSwitcherScreen(
                         accounts = accounts,
                         telemetry = telemetry,
                         dailyActivity = dailyActivity,
-                        onRefreshTelemetry = onRefreshTelemetry
+                        onRefreshTelemetry = onRefreshTelemetry,
+                        appVersion = appVersion,
+                        onCheckUpdate = onCheckUpdate
                     )
 
                     HomeTab.SESSIONS -> SessionsPage(

@@ -16,6 +16,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -74,6 +77,13 @@ class MainActivity : ComponentActivity() {
     private var webViewRenderEpoch by mutableIntStateOf(0)
     private var sessionStartElapsedMs: Long = 0L
 
+    // Update checker: info versi baru untuk dialog (null = tidak ada / belum dicek).
+    private var updateInfo by mutableStateOf<UpdateChecker.UpdateInfo?>(null)
+    // Dedup notifikasi: jumlah approval terakhir per akun, dan waktu
+    // notifikasi "selesai menjawab" terakhir per akun (ms).
+    private val lastApprovalCount = mutableMapOf<String, Int>()
+    private val lastReplyFinishedAtMs = mutableMapOf<String, Long>()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -98,6 +108,9 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             MuseVaultTheme {
+                // Cek update otomatis saat app start (throttle 24 jam, diam bila gagal).
+                LaunchedEffect(Unit) { checkUpdate(force = false) }
+
                 val activeAccount = accounts.firstOrNull { it.id == activeAccountId }
 
                 LaunchedEffect(activeAccountId, selectedHomeTab) {
@@ -126,6 +139,8 @@ class MainActivity : ComponentActivity() {
                         onHomeTabSelected = { selectedHomeTab = it },
                         onFilterSelected = { selectedFilter = it },
                         onRefreshTelemetry = { refreshTelemetry(probeNetwork = true, checkCookies = true) },
+                        appVersion = UpdateChecker.currentVersionName(this@MainActivity),
+                        onCheckUpdate = { checkUpdate(force = true) },
                         onOpenAccount = { target -> openAccount(target) },
                         onAddAccountClick = { showAddSheet = true },
                         onRenameAccount = { target, newLabel -> renameAccount(target, newLabel) },
@@ -168,13 +183,41 @@ class MainActivity : ComponentActivity() {
                                 onIncomingMessage = { preview ->
                                     val isForegroundAccount = activeAccountId == account.id
                                     if (!isForegroundAccount) {
-                                        updateAccountField(account.id) { it.copy(unreadCount = it.unreadCount + 1) }
+                                        // Dedup: pesan yang sama baru saja dilaporkan
+                                        // sebagai "selesai menjawab" — jangan kirim dua kali.
+                                        val sinceReplyMs = System.currentTimeMillis() -
+                                            (lastReplyFinishedAtMs[account.id] ?: 0L)
+                                        if (sinceReplyMs >= 5_000L) {
+                                            updateAccountField(account.id) { it.copy(unreadCount = it.unreadCount + 1) }
+                                            val label = accounts.firstOrNull { it.id == account.id }?.label ?: account.label
+                                            MuseNotificationHelper.showIncomingMessage(this@MainActivity, account.id, label, preview)
+                                        }
+                                    }
+                                },
+                                onReplyFinished = { preview ->
+                                    // Akun sedang dibuka: tidak perlu notifikasi.
+                                    if (activeAccountId != account.id) {
+                                        lastReplyFinishedAtMs[account.id] = System.currentTimeMillis()
                                         val label = accounts.firstOrNull { it.id == account.id }?.label ?: account.label
-                                        MuseNotificationHelper.showIncomingMessage(this@MainActivity, account.id, label, preview)
+                                        MuseNotificationHelper.showReplyDone(this@MainActivity, account.id, label, preview)
                                     }
                                 },
                                 onApprovalsUpdated = { count ->
+                                    // Baseline pertama = nilai tersimpan, supaya approval
+                                    // lama tidak dibunyikan ulang saat app baru dibuka.
+                                    val previous = lastApprovalCount[account.id]
+                                        ?: accounts.firstOrNull { it.id == account.id }?.pendingApprovalsCount
+                                        ?: 0
+                                    lastApprovalCount[account.id] = count
                                     updateAccountField(account.id) { it.copy(pendingApprovalsCount = count) }
+                                    // Hanya saat jumlah NAIK dan > 0 (approval baru);
+                                    // nilai sama / turun / 0 tidak membunyikan apa-apa.
+                                    // Approval tetap diberitahu walau akun sedang dibuka:
+                                    // butuh tindakan Bos.
+                                    if (count > previous && count > 0) {
+                                        val label = accounts.firstOrNull { it.id == account.id }?.label ?: account.label
+                                        MuseNotificationHelper.showApprovalAlert(this@MainActivity, account.id, label, count)
+                                    }
                                 },
                                 onScheduledTasksUpdated = { tasks ->
                                     updateAccountField(account.id) { it.copy(scheduledTasks = tasks) }
@@ -212,6 +255,28 @@ class MainActivity : ComponentActivity() {
                         },
                         onWebAction = { testId ->
                             webViewManager.triggerWebAction(activeAccount.id, testId)
+                        }
+                    )
+                }
+
+                updateInfo?.let { info ->
+                    AlertDialog(
+                        onDismissRequest = { updateInfo = null },
+                        title = { Text("Versi baru tersedia") },
+                        text = {
+                            Text(
+                                "Muse ADP ${info.tag} sudah tersedia. " +
+                                    "Versi kamu ${UpdateChecker.currentVersionName(this@MainActivity)}."
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                updateInfo = null
+                                openReleasesPage(info)
+                            }) { Text("Buka Rilis") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { updateInfo = null }) { Text("Nanti") }
                         }
                     )
                 }
@@ -315,6 +380,39 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun checkUpdate(force: Boolean) {
+        lifecycleScope.launch {
+            if (force) {
+                Toast.makeText(this@MainActivity, "Memeriksa update…", Toast.LENGTH_SHORT).show()
+            }
+            when (val result = UpdateChecker.check(this@MainActivity, force)) {
+                is UpdateChecker.CheckResult.UpdateAvailable -> {
+                    updateInfo = result.info
+                }
+                UpdateChecker.CheckResult.UpToDate -> {
+                    if (force) {
+                        Toast.makeText(this@MainActivity, "Muse ADP sudah versi terbaru", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                is UpdateChecker.CheckResult.Failed -> {
+                    if (force) {
+                        Toast.makeText(this@MainActivity, "Gagal memeriksa update", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                UpdateChecker.CheckResult.NotDue -> Unit
+            }
+        }
+    }
+
+    private fun openReleasesPage(info: UpdateChecker.UpdateInfo) {
+        val url = info.apkUrl ?: info.htmlUrl ?: UpdateChecker.RELEASES_URL
+        runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }.onFailure {
+            Toast.makeText(this, "Tidak bisa membuka $url", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun returnToHome() {
         flushActiveSessionDuration()
         webViewManager.flushAllCookies()
@@ -356,7 +454,8 @@ class MainActivity : ComponentActivity() {
                     lastOpenedText = accountRepository.formatOpenedTimestamp(),
                     openCount = item.openCount + 1,
                     lastOpenedEpochMs = nowMs,
-                    unreadCount = 0
+                    unreadCount = 0,
+                    pendingApprovalsCount = 0
                 )
             } else {
                 item
@@ -364,6 +463,7 @@ class MainActivity : ComponentActivity() {
         }
         accounts = updated
         accountRepository.saveAccounts(updated)
+        lastApprovalCount[account.id] = 0
         accountRepository.recordDailyOpen()
         dailyActivity = accountRepository.loadRecentDailyActivity()
         sessionStartElapsedMs = SystemClock.elapsedRealtime()

@@ -58,6 +58,8 @@ fun MonitorPage(
     telemetry: HomeTelemetry,
     dailyActivity: List<DailyActivityPoint>,
     onRefreshTelemetry: () -> Unit,
+    appVersion: String = "",
+    onCheckUpdate: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val activeCount = remember(accounts) { accounts.count { it.status == AccountStatus.ACTIVE } }
@@ -125,6 +127,54 @@ fun MonitorPage(
 
         item(key = "account_quotas", contentType = "account_quotas") {
             AccountQuotaSummaryCard(accounts = accounts)
+        }
+
+        item(key = "app_update", contentType = "app_update") {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MuseColors.SurfaceWhite,
+                border = BorderStroke(1.dp, MuseColors.BorderSubtle),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(
+                            text = "Muse ADP",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                            color = MuseColors.Ink,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = if (appVersion.isNotBlank()) "Versi $appVersion" else "Versi aplikasi",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MuseColors.TextMuted,
+                            maxLines = 1
+                        )
+                    }
+                    Surface(
+                        onClick = onCheckUpdate,
+                        shape = CircleShape,
+                        color = MuseColors.Yellow,
+                        border = BorderStroke(1.5.dp, MuseColors.Ink)
+                    ) {
+                        Text(
+                            text = "Cek Update",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MuseColors.Ink,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                        )
+                    }
+                }
+            }
         }
     }
 }

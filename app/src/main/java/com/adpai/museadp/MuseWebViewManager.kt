@@ -36,6 +36,7 @@ class MuseWebViewManager {
     private val identityCallbacks = mutableMapOf<String, (String) -> Unit>()
     private val sessionStatusCallbacks = mutableMapOf<String, (String?, String?, Boolean) -> Unit>()
     private val incomingMessageCallbacks = mutableMapOf<String, (String) -> Unit>()
+    private val replyFinishedCallbacks = mutableMapOf<String, (String) -> Unit>()
     private val approvalsCallbacks = mutableMapOf<String, (Int) -> Unit>()
     private val scheduledTasksCallbacks = mutableMapOf<String, (List<String>) -> Unit>()
 
@@ -44,12 +45,14 @@ class MuseWebViewManager {
         onIdentityDetected: (String) -> Unit,
         onSessionStatus: (vmState: String?, vmName: String?, expired: Boolean) -> Unit,
         onIncomingMessage: (String) -> Unit,
+        onReplyFinished: (String) -> Unit,
         onApprovalsUpdated: (Int) -> Unit,
         onScheduledTasksUpdated: (List<String>) -> Unit
     ) {
         identityCallbacks[accountId] = onIdentityDetected
         sessionStatusCallbacks[accountId] = onSessionStatus
         incomingMessageCallbacks[accountId] = onIncomingMessage
+        replyFinishedCallbacks[accountId] = onReplyFinished
         approvalsCallbacks[accountId] = onApprovalsUpdated
         scheduledTasksCallbacks[accountId] = onScheduledTasksUpdated
     }
@@ -473,6 +476,12 @@ class MuseWebViewManager {
         }
 
         @JavascriptInterface
+        fun onReplyFinished(preview: String) {
+            val clean = preview.trim()
+            postToWebView { replyFinishedCallbacks[accountId]?.invoke(clean) }
+        }
+
+        @JavascriptInterface
         fun onApprovalsUpdated(count: Int) {
             postToWebView { approvalsCallbacks[accountId]?.invoke(count.coerceAtLeast(0)) }
         }
@@ -855,6 +864,9 @@ class MuseWebViewManager {
 
                 function detectIncomingAssistant() {
                   try {
+                    // Saat balasan sedang di-generate, pesan ini akan dilaporkan
+                    // sekali saja lewat onReplyFinished — jangan dobel.
+                    if (window.__museReplyGenerating) return;
                     var msgs = document.querySelectorAll('[aria-label*="Assistant message" i], [data-testid*="assistant-message" i]');
                     var count = msgs.length;
                     if (!window.__musePageSettled) {
@@ -872,13 +884,116 @@ class MuseWebViewManager {
                   } catch (e) {}
                 }
 
+                // Deteksi "Muse selesai menjawab" (port dari fork lama, digabung
+                // ke observer yang sudah ada — tanpa MutationObserver kedua):
+                // "lagi generate" = ada tombol Stop; "selesai" = tombol Stop
+                // hilang, atau teks stabil 2x cek setelah tumbuh. Dicek lewat
+                // observer di bawah + interval 1,5 dtk sebagai jaring pengaman.
+                window.__museReplyGenerating = false;
+                window.__museReplyStopSeen = false;
+                window.__museReplyLastLen = 0;
+                window.__museReplyStable = 0;
+                window.__museReplyGrowth = 0;
+                window.__museReplyInit = false;
+                window.__museReplyLastRun = 0;
+
+                function replyRootLen() {
+                  try { var r = document.querySelector('main') || document.body;
+                    return r ? (r.innerText || '').length : 0; } catch (e) { return 0; }
+                }
+
+                function replyStopPresent() {
+                  var sels = ['[aria-label*="Stop" i]', '[aria-label*="Berhenti" i]',
+                              '[aria-label*="Hentikan" i]', '[title*="Stop" i]',
+                              '[title*="Berhenti" i]', '[title*="Hentikan" i]'];
+                  for (var i = 0; i < sels.length; i++) {
+                    try { if (document.querySelector(sels[i])) return true; } catch (e) {}
+                  }
+                  var els = document.querySelectorAll('button, [role="button"]');
+                  for (var j = 0; j < els.length; j++) {
+                    var t = (els[j].innerText || '').trim().toLowerCase();
+                    if (t === 'stop' || t === 'berhenti' || t === 'hentikan' ||
+                        t === 'stop generating' || t === 'batalkan') return true;
+                  }
+                  return false;
+                }
+
+                function replyLastText() {
+                  var msgs = document.querySelectorAll('[aria-label*="Assistant message" i], [data-testid*="assistant-message" i]');
+                  for (var i = msgs.length - 1; i >= 0; i--) {
+                    var t = (msgs[i].innerText || '').replace(/\s+/g, ' ').trim();
+                    if (t.length > 10) return t.slice(0, 140);
+                  }
+                  var alt = document.querySelectorAll('[data-message-author-role="assistant"], [data-role="assistant"]');
+                  for (var k = alt.length - 1; k >= 0; k--) {
+                    var at = (alt[k].innerText || '').replace(/\s+/g, ' ').trim();
+                    if (at.length > 10) return at.slice(0, 140);
+                  }
+                  return '';
+                }
+
+                function replyFinish() {
+                  var preview = replyLastText();
+                  window.__museReplyGenerating = false;
+                  window.__museReplyStopSeen = false;
+                  window.__museReplyStable = 0;
+                  window.__museReplyGrowth = 0;
+                  window.__museReplyLastLen = 0;
+                  if (window.MuseContainerBridge && window.MuseContainerBridge.onReplyFinished) {
+                    window.MuseContainerBridge.onReplyFinished(preview);
+                  }
+                }
+
+                function checkReplyState() {
+                  var stop = replyStopPresent(), len = replyRootLen();
+                  if (!window.__museReplyInit) {
+                    window.__museReplyInit = true;
+                    window.__museReplyLastLen = len;
+                    if (stop) { window.__museReplyStopSeen = true; window.__museReplyGenerating = true; }
+                    return;
+                  }
+                  if (stop) {
+                    window.__museReplyStopSeen = true;
+                    window.__museReplyGenerating = true;
+                    window.__museReplyStable = 0;
+                    window.__museReplyGrowth = 0;
+                    window.__museReplyLastLen = len;
+                    return;
+                  }
+                  if (window.__museReplyGenerating && window.__museReplyStopSeen) { replyFinish(); return; }
+                  var growth = len - window.__museReplyLastLen;
+                  if (growth > 0) {
+                    window.__museReplyLastLen = len;
+                    window.__museReplyStable = 0;
+                    if (growth > 20) {
+                      window.__museReplyGrowth++;
+                      if (window.__museReplyGrowth >= 2) window.__museReplyGenerating = true;
+                    }
+                    return;
+                  }
+                  if (growth < 0) { window.__museReplyLastLen = len; window.__museReplyStable = 0; return; }
+                  if (window.__museReplyGenerating) {
+                    window.__museReplyStable++;
+                    if (window.__museReplyStable >= 2) replyFinish();
+                  } else {
+                    window.__museReplyGrowth = 0;
+                  }
+                }
+
+                function checkReplyThrottled() {
+                  var now = Date.now();
+                  if (now - window.__museReplyLastRun < 500) return;
+                  window.__museReplyLastRun = now;
+                  checkReplyState();
+                }
+
                 if (window.Notification && !window.__museNotifHooked) {
                   window.__museNotifHooked = true;
                   var OrigNotif = window.Notification;
                   window.Notification = function(title, opts) {
                     try {
                       var body = (opts && opts.body) ? String(opts.body) : String(title || '');
-                      if (window.MuseContainerBridge && window.MuseContainerBridge.onIncomingMessage) {
+                      if (!window.__museReplyGenerating && window.MuseContainerBridge && window.MuseContainerBridge.onIncomingMessage) {
                         window.MuseContainerBridge.onIncomingMessage(body.slice(0, 140));
                       }
                     } catch (e) {}
@@ -903,10 +1018,15 @@ class MuseWebViewManager {
                     detectIdentity();
                     detectPanelState();
                     detectIncomingAssistant();
+                    checkReplyThrottled();
                   }, 600);
                 });
                 if (document.body) {
                   extObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
+                }
+                if (!window.__museReplyIntervalInstalled) {
+                  window.__museReplyIntervalInstalled = true;
+                  setInterval(checkReplyState, 1500);
                 }
               }
 
