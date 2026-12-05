@@ -21,8 +21,8 @@ android {
         applicationId = "com.adpai.museadp"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 6
+        versionName = "1.3.2"
     }
 
     signingConfigs {
