@@ -231,9 +231,13 @@ class MainActivity : ComponentActivity() {
                                     handleUsageCaptured(account.id, captured, showToast = isManual)
                                 },
                                 onUsageSyncFailed = {
+                                    // Simpan status gagal supaya kartu akun +
+                                    // Monitor menampilkan peringatan + tombol
+                                    // coba lagi, bukan hanya Toast sesaat.
+                                    updateAccountField(account.id) { it.copy(quotaSyncFailed = true) }
                                     Toast.makeText(
                                         this@MainActivity,
-                                        "Pastikan akun sudah login di muse.ai untuk sync kuota.",
+                                        "Sync kuota ${account.label} gagal. Pastikan akun sudah login di muse.ai, lalu coba lagi.",
                                         Toast.LENGTH_SHORT
                                     ).show()
                                 },
@@ -510,7 +514,8 @@ class MainActivity : ComponentActivity() {
                 item.copy(
                     status = AccountStatus.NEW,
                     lastOpenedText = "Sesi direset",
-                    usageQuota = null
+                    usageQuota = null,
+                    quotaSyncFailed = false
                 )
             } else {
                 item
@@ -538,7 +543,11 @@ class MainActivity : ComponentActivity() {
             previous.additionalPermanent != normalized.additionalPermanent
 
         val updated = accounts.map { item ->
-            if (item.id == accountId) item.copy(usageQuota = normalized) else item
+            if (item.id == accountId) {
+                item.copy(usageQuota = normalized, quotaSyncFailed = false)
+            } else {
+                item
+            }
         }
         accounts = updated
         accountRepository.saveAccounts(updated)

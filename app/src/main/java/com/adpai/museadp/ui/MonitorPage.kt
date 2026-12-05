@@ -1142,6 +1142,15 @@ private fun AccountQuotaSummaryCard(
                 }
             }
 
+            val failedAccounts = remember(accounts) { accounts.filter { it.quotaSyncFailed } }
+            if (failedAccounts.isNotEmpty()) {
+                Text(
+                    text = "⚠ ${failedAccounts.size} akun gagal sync kuota — buka akunnya untuk coba lagi",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MuseColors.DangerRed
+                )
+            }
+
             if (syncedAccounts.isEmpty()) {
                 Text(
                     text = "Belum ada kuota tersinkron. Buka akun yang sudah login di muse.ai — kuota Weekly & Additional tokens akan terbaca otomatis di latar belakang.",
@@ -1202,6 +1211,19 @@ private fun AccountQuotaSummaryCard(
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            if (account.quotaSyncFailed) {
+                                Text(
+                                    text = "Sync kuota gagal",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                                    color = MuseColors.DangerRed
+                                )
+                            } else if (quota.syncedAtText.isNotEmpty()) {
+                                Text(
+                                    text = "Sync ${quota.syncedAtText}",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                                    color = MuseColors.TextMuted
+                                )
+                            }
                         }
                     }
                 }

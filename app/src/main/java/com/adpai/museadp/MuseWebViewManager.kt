@@ -736,7 +736,13 @@ class MuseWebViewManager {
                   var domParsed = extractDomUsage();
                   ok = emitQuota(domParsed, isManual);
                 }
-                if (!ok && isManual && window.MuseContainerBridge && window.MuseContainerBridge.onSyncFailed) {
+                // Dulu: kegagalan hanya dilaporkan bila sync manual, jadi
+                // sync otomatis yang gagal diam saja. Sekarang: setiap
+                // kegagalan dilaporkan lewat onSyncFailed, supaya aplikasi
+                // bisa menampilkan status "Sync kuota gagal" + tombol coba
+                // lagi. onSyncFailed di sisi Kotlin hanya menyalakan flag
+                // (dibersihkan saat sync berhasil), jadi tidak ada spam.
+                if (!ok && window.MuseContainerBridge && window.MuseContainerBridge.onSyncFailed) {
                   window.MuseContainerBridge.onSyncFailed();
                 }
                 return ok;

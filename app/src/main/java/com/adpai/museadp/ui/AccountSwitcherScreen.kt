@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.QueryStats
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -924,6 +925,53 @@ private fun AccountProfileCard(
                         .padding(horizontal = 12.dp)
                         .padding(bottom = 8.dp)
                 )
+            }
+
+            // Status sync kuota: tampil hanya bila sync terakhir gagal.
+            // "Coba lagi" membuka akun (auto-sync jalan saat halaman
+            // dimuat; di dalam workspace ada tombol sync manual).
+            if (account.quotaSyncFailed) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MuseColors.DangerRed.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, MuseColors.DangerRed.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                        .padding(bottom = 8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.WarningAmber,
+                            contentDescription = null,
+                            tint = MuseColors.DangerRed,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Text(
+                            text = if (account.usageQuota == null) {
+                                "Sync kuota gagal — mungkin belum login di muse.ai"
+                            } else {
+                                "Sync kuota gagal — kuota di atas mungkin sudah lama"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MuseColors.DangerRed,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = onOpen) {
+                            Text(
+                                text = "Coba lagi",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MuseColors.DangerRed
+                            )
+                        }
+                    }
+                }
             }
 
             Surface(

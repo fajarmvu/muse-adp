@@ -62,6 +62,10 @@ data class MuseAccount(
     val totalSessionSeconds: Long = 0L,
     val lastOpenedEpochMs: Long = 0L,
     val usageQuota: MuseUsageQuota? = null,
+    // True bila sync kuota terakhir GAGAL (manual maupun otomatis).
+    // Dibersihkan saat sync berhasil. Dipakai untuk peringatan di kartu
+    // akun + Monitor, supaya kegagalan tidak diam saja.
+    val quotaSyncFailed: Boolean = false,
     val detectedName: String? = null,
     val vmState: String? = null,
     val vmName: String? = null,

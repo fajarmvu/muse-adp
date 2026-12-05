@@ -56,6 +56,7 @@ class AccountRepository(context: Context) {
                             vmState = obj.optString("vmState", "").takeIf { it.isNotBlank() },
                             vmName = obj.optString("vmName", "").takeIf { it.isNotBlank() },
                             sessionExpired = obj.optBoolean("sessionExpired", false),
+                            quotaSyncFailed = obj.optBoolean("quotaSyncFailed", false),
                             unreadCount = obj.optInt("unreadCount", 0),
                             pendingApprovalsCount = obj.optInt("pendingApprovalsCount", 0),
                             scheduledTasks = obj.optJSONArray("scheduledTasks")?.let { arr ->
@@ -117,6 +118,7 @@ class AccountRepository(context: Context) {
                         put("vmName", account.vmName)
                     }
                     put("sessionExpired", account.sessionExpired)
+                    put("quotaSyncFailed", account.quotaSyncFailed)
                     put("unreadCount", account.unreadCount)
                     put("pendingApprovalsCount", account.pendingApprovalsCount)
                     if (account.scheduledTasks.isNotEmpty()) {
