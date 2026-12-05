@@ -30,16 +30,22 @@ jobs:
           "${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       # Siapkan keystore rilis (PKCS12) + keystore.properties dari secrets.
-      # Bila secret belum diset, langkah ini dilewati dan build release
-      # tetap jalan tanpa signing (APK unsigned, hanya untuk ukur ukuran).
+      # Bila secret belum diset, langkah ini tidak menulis apa-apa dan
+      # build release tetap jalan tanpa signing (APK unsigned, hanya
+      # untuk ukur ukuran). Pengecekan dilakukan di shell, bukan di `if:`
+      # GitHub — ekspresi secrets di `if:` membuat GitHub menolak file
+      # workflow ini (run 47518376842 gagal 0 job).
       - name: Prepare release keystore
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "No release keystore secret set; building unsigned release APK."
+            exit 0
+          fi
           mkdir -p keystore
           echo "$KEYSTORE_BASE64" | base64 -d > keystore/muse-release.keystore
           {
