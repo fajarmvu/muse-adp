@@ -15,14 +15,14 @@ val keystoreProperties = Properties().apply {
 
 android {
     namespace = "com.adpai.museadp"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.adpai.museadp"
         minSdk = 26
-        targetSdk = 34
-        versionCode = 6
-        versionName = "1.3.2"
+        targetSdk = 35
+        versionCode = 7
+        versionName = "1.3.3"
     }
 
     signingConfigs {
@@ -32,6 +32,10 @@ android {
                 storePassword = keystoreProperties.getProperty("storePassword")
                 keyAlias = keystoreProperties.getProperty("keyAlias")
                 keyPassword = keystoreProperties.getProperty("keyPassword")
+                // Keystore rilis Muse ADP berformat PKCS12 (dibuat dengan
+                // openssl, tanpa keytool di sandbox). Default AGP adalah JKS,
+                // jadi tipe harus disebut eksplisit bila ada di properties.
+                keystoreProperties.getProperty("storeType")?.let { storeType = it }
             }
         }
     }
