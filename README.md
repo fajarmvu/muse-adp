@@ -2,7 +2,7 @@
 
 **Muse ADP** (`com.adpai.museadp`) adalah aplikasi Android native (Kotlin + Jetpack Compose) yang berfungsi sebagai *container multi-akun* untuk `https://muse.ai`, dengan isolasi sesi penuh per profil melalui `androidx.webkit` (`ProfileStore` & `WebViewCompat.setProfile`). UI memakai gaya **Neo-Bento**.
 
-> **Versi saat ini:** `v1.3.1` (`versionCode 5`)
+> **Versi saat ini:** `v1.0.0` (`versionCode 1`) — versi direset ke 1.0.0 sebagai aplikasi baru AdPai (fitur setara upstream v1.3.1 + update checker + notifikasi approval/selesai menjawab).
 > **Fork / atribusi:** Muse ADP adalah fork dari [Muse Multi](https://github.com/gustitriprayoga/muse-multi) oleh gustitriprayoga (upstream v1.3.1, commit `b458c1c`), yang di-rebrand ke paket `com.adpai.museadp` dan nama aplikasi "Muse ADP" oleh AdPai. Repo upstream tidak menyertakan file LICENSE, jadi tidak ada lisensi yang diubah di sini — atribusi ini dipertahankan apa adanya.
 
 
