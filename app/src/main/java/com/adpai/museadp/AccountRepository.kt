@@ -1,13 +1,19 @@
 package com.adpai.museadp
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import com.adpai.museadp.ui.AccentPreset
 import com.adpai.museadp.ui.AccountStatus
+import com.adpai.museadp.ui.AvatarIconPreset
 import com.adpai.museadp.ui.DailyActivityPoint
 import com.adpai.museadp.ui.MuseAccount
 import com.adpai.museadp.ui.MuseUsageQuota
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -15,7 +21,8 @@ import java.util.Locale
 import java.util.UUID
 
 class AccountRepository(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun loadAccounts(): List<MuseAccount> {
         if (!prefs.contains(KEY_ACCOUNTS)) {
@@ -46,7 +53,9 @@ class AccountRepository(context: Context) {
                             id = obj.getString("id"),
                             label = obj.getString("label"),
                             status = status,
-                            accentId = obj.optString("accentId", AccentPreset.TEAL.id),
+                            accentId = obj.optString("accentId", AccentPreset.ORANGE.id),
+                            avatarPath = obj.optString("avatarPath", "").takeIf { it.isNotBlank() && File(it).exists() },
+                            avatarIconId = obj.optString("avatarIconId", AvatarIconPreset.INITIALS.id),
                             lastOpenedText = obj.optString("lastOpenedText", "Belum dibuka"),
                             targetUrl = obj.optString("targetUrl", MuseAccount.MUSE_BASE_URL),
                             openCount = obj.optInt("openCount", 0),
@@ -56,7 +65,6 @@ class AccountRepository(context: Context) {
                             vmState = obj.optString("vmState", "").takeIf { it.isNotBlank() },
                             vmName = obj.optString("vmName", "").takeIf { it.isNotBlank() },
                             sessionExpired = obj.optBoolean("sessionExpired", false),
-                            quotaSyncFailed = obj.optBoolean("quotaSyncFailed", false),
                             unreadCount = obj.optInt("unreadCount", 0),
                             pendingApprovalsCount = obj.optInt("pendingApprovalsCount", 0),
                             scheduledTasks = obj.optJSONArray("scheduledTasks")?.let { arr ->
@@ -103,6 +111,10 @@ class AccountRepository(context: Context) {
                     put("label", account.label)
                     put("status", account.status.name)
                     put("accentId", account.accentId)
+                    if (!account.avatarPath.isNullOrBlank()) {
+                        put("avatarPath", account.avatarPath)
+                    }
+                    put("avatarIconId", account.avatarIconId)
                     put("lastOpenedText", account.lastOpenedText)
                     put("targetUrl", account.targetUrl)
                     put("openCount", account.openCount)
@@ -118,7 +130,6 @@ class AccountRepository(context: Context) {
                         put("vmName", account.vmName)
                     }
                     put("sessionExpired", account.sessionExpired)
-                    put("quotaSyncFailed", account.quotaSyncFailed)
                     put("unreadCount", account.unreadCount)
                     put("pendingApprovalsCount", account.pendingApprovalsCount)
                     if (account.scheduledTasks.isNotEmpty()) {
@@ -226,6 +237,43 @@ class AccountRepository(context: Context) {
     fun formatSyncTimestamp(): String {
         val formatter = SimpleDateFormat("dd MMM, HH:mm", Locale("id", "ID"))
         return formatter.format(Date())
+    }
+
+    fun saveAvatarImage(accountId: String, sourceUri: Uri): String? {
+        return runCatching {
+            val dir = File(appContext.filesDir, "avatars").apply { mkdirs() }
+            val input = appContext.contentResolver.openInputStream(sourceUri) ?: return null
+            val original = input.use { BitmapFactory.decodeStream(it) } ?: return null
+
+            val maxSide = 256
+            val width = original.width
+            val height = original.height
+            val scale = maxSide.toFloat() / maxOf(width, height).coerceAtLeast(1)
+            val scaled = if (scale < 1f) {
+                Bitmap.createScaledBitmap(
+                    original,
+                    (width * scale).toInt().coerceAtLeast(1),
+                    (height * scale).toInt().coerceAtLeast(1),
+                    true
+                )
+            } else {
+                original
+            }
+
+            val outFile = File(dir, "${accountId}_${System.currentTimeMillis()}.jpg")
+            dir.listFiles { f -> f.name.startsWith("${accountId}_") }?.forEach { it.delete() }
+            FileOutputStream(outFile).use { fos ->
+                scaled.compress(Bitmap.CompressFormat.JPEG, 88, fos)
+            }
+            if (scaled !== original) scaled.recycle()
+            original.recycle()
+            outFile.absolutePath
+        }.getOrNull()
+    }
+
+    fun deleteAvatarImage(avatarPath: String?) {
+        if (avatarPath.isNullOrBlank()) return
+        runCatching { File(avatarPath).delete() }
     }
 
     companion object {

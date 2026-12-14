@@ -1,98 +1,66 @@
 # Muse ADP
 
-**Muse ADP** (`com.adpai.museadp`) adalah aplikasi Android native (Kotlin + Jetpack Compose) yang berfungsi sebagai *container multi-akun* untuk `https://muse.ai`, dengan isolasi sesi penuh per profil melalui `androidx.webkit` (`ProfileStore` & `WebViewCompat.setProfile`). UI memakai gaya **Neo-Bento**.
+**Muse ADP** (`com.adpai.museadp`) adalah aplikasi Android native (Kotlin + Jetpack Compose) berupa *container multi-akun* untuk `https://muse.ai`, dengan isolasi sesi penuh per profil melalui `androidx.webkit` (`ProfileStore` & `WebViewCompat.setProfile`).
 
-> **Versi saat ini:** `v1.3.1` (`versionCode 5`)
-> **Fork / atribusi:** Muse ADP adalah fork dari [Muse Multi](https://github.com/gustitriprayoga/muse-multi) oleh gustitriprayoga (upstream v1.3.1, commit `b458c1c`), yang di-rebrand ke paket `com.adpai.museadp` dan nama aplikasi "Muse ADP" oleh AdPai. Repo upstream tidak menyertakan file LICENSE, jadi tidak ada lisensi yang diubah di sini — atribusi ini dipertahankan apa adanya.
-
-
----
-
-## Fitur Utama
-
-### Dasar
-- **Isolasi Sesi Multi-Profil (`androidx.webkit`)**: Setiap akun memiliki *cookies*, `localStorage`, dan penyimpanan WebView yang terisolasi melalui `ProfileStore` dan `WebViewCompat.setProfile`, lengkap dengan *Rename*, *Reset Sesi*, dan *Hapus Akun*.
-- **3 Halaman Home + Mobile Bottom Navigation (`MobileFloatingNavDock`)**:
-  - **Akun (`AccountSwitcherScreen`)**: Daftar profil akun dengan filter status (`Semua`, `Aktif`, `Baru`), indikator *Cookie Tersimpan* & *RAM Aktif*, serta tombol tambah akun (`AddAccountSheet`).
-  - **Monitor (`MonitorPage`)**: Ringkasan telemetri lokal (heap JVM, RAM perangkat, storage profil, versi WebView, grafik aktivitas 7 hari, dan probe status/latensi `https://muse.ai`).
-  - **Sesi (`SessionsPage`)**: Manajemen tab WebView yang masih aktif (*warm*) di RAM beserta daftar profil yang memiliki cookie tersimpan.
-- **Workspace WebView (`WebViewWorkspaceScreen`)**: File chooser untuk upload, `DownloadManager` untuk unduhan, penanganan tombol *Back*, serta tombol pengalih akun **floating & draggable** yang menyimpan posisi terakhir.
-- **Sinkronisasi Kuota Token Otomatis (`v1.3.0`)**: Membaca kuota **Weekly** (persentase terpakai & tanggal reset) dan **Additional Tokens** (persentase terpakai, sisa token, status permanen) secara otomatis tanpa membuka menu General, melalui Server Action `fetchSubscriptionAction` pada sesi `muse.ai` yang sudah login.
-- **Release Optimization**: R8 minification (`isMinifyEnabled = true`), resource shrinking (`isShrinkResources = true`), akselerasi hardware, dan dukungan high refresh rate.
-
-### Fitur Baru v1.3.1 (deteksi akun & realtime ops)
-- **Auto-detect nama akun/companion (`detectedName`)**: Membaca identitas akun yang sedang login (`document.title` & data Identity) lalu menampilkannya sebagai subtitle pada kartu akun.
-- **Deteksi pesan masuk & notifikasi Android**: `MuseNotificationHelper` mengirim notifikasi lokal (channel *Pesan Masuk Muse*) dengan *deep-link* ke akun terkait, ditambah badge `unreadCount` pada kartu akun. Membutuhkan izin `POST_NOTIFICATIONS` (Android 13+).
-- **Deteksi Approvals tertunda (`pendingApprovalsCount`)**: Badge jumlah permintaan persetujuan yang menunggu tindakan; tersedia juga channel notifikasi *Persetujuan Muse* (`showApprovalAlert`).
-- **Status VM & Session Expired**: Ringkasan `/api/session` (`vmState`, `vmName`, `expired`) ditampilkan sebagai `VmStatePill` dan indikator merah saat sesi kedaluwarsa.
-- **Ringkasan Scheduled Tasks & Ops di `Monitor`**: Kartu **MUSE OPS** dengan jumlah VM live, total unread, total approval, akun kedaluwarsa, serta daftar `scheduledTasks` per akun.
-- **Floating Quick-Bar dengan tombol pintas**: Chip **Chats** (`hatch-chat-switcher-trigger`), **Search** (`hatch-nav-search`), dan **Settings** (`hatch-dock-more`) yang memicu klik elemen web via `MuseWebViewManager.triggerWebAction`; quick-bar tetap ringkas, draggable, dan dapat dilipat.
+> **Versi saat ini:** `v1.4.0` (`versionCode 8`)
+> **Basis & atribusi:** Muse ADP v1.4.0 adalah transformasi 1:1 dari [MuseMulti v1.4.0 oleh peraja](https://github.com/peraja/muse-multi) (lisensi MIT, lihat `LICENSE`), yang sendirinya merupakan kelanjutan dari basis kode [Muse Multi oleh gustitriprayoga](https://github.com/gustitriprayoga/muse-multi). Identitas yang dipertahankan dari Muse ADP: paket `com.adpai.museadp`, nama aplikasi "Muse ADP", SDK 35, signer rilis ADP, updater ke repo ini, dan server Muse Space milik sendiri (bukan server peraja).
 
 ---
+
+## Fitur
+
+- **Isolasi sesi multi-profil**: tiap akun punya cookie/localStorage/storage WebView terisolasi (`ProfileStore`), pool WebView *warm* maksimal 6, pemulihan URL thread terakhir per akun.
+- **Tab Akun**: card-stack swipe vertikal + grid mini, avatar galeri/ikon, badge unread & approval, status VM/sesi, sinkronisasi kuota token otomatis via Server Action `fetchSubscriptionAction` pada sesi muse.ai yang sudah login.
+- **Tab Grup (Muse Space)**: obrolan grup multi-akun — @mention membangunkan agent di tiap akun secara paralel (maks 6) dengan menyuntikkan prompt konteks ke composer WebView muse.ai akun itu, swipe kiri balas kutipan / swipe kanan tag, menu ⋮ (Balas/Kirim ulang/Hapus). Pesan grup disimpan di Cloudflare Worker **milik sendiri** (folder `cloudflare-space/`), bukan server pihak ketiga; URL Worker bisa diganti di pengaturan Grup.
+- **Tab Monitor**: telemetri lokal (RAM/heap, storage profil, probe muse.ai), status sesi/WebView warm dan profil ber-cookie.
+- **Tab Pengaturan**: cek update, bunyi kartu, pantau latar, bebaskan RAM.
+- **Workspace WebView**: toolbar (Home/ganti akun/sync/reload/Chats/Search/Settings), file chooser, unduhan via `DownloadManager`, back berjenjang.
+- **Notifikasi**: pesan masuk + persetujuan (channel *Pesan Masuk Muse* & *Persetujuan Muse*), izin `POST_NOTIFICATIONS`.
+- **Auto-update in-app**: cek rilis terbaru repo ini (`fajarmvu/muse-adp`), unduh APK dan pasang via FileProvider (izin `REQUEST_INSTALL_PACKAGES`).
+- **Rilis kecil**: R8 minify + shrink resources, APK universal.
+
+## Muse Space — Worker sendiri
+
+Kode server ada di [`cloudflare-space/`](cloudflare-space/) (`worker.js` + `schema.sql` + README deploy). Default aplikasi menunjuk Worker Muse ADP sendiri; endpoint ditulis transparan di `CloudflareSpaceClient.kt` (tanpa obfuscation, tanpa client key bersama). Autentikasi per room: token acak dibuat aplikasi, server hanya menyimpan hash SHA-256-nya; token salah ditolak `401`. Pesan tersimpan sampai dihapus pengguna (hapus per pesan / bersihkan room dari aplikasi).
 
 ## Tech Stack
 
-- **Bahasa**: Kotlin (JVM Target 17)
-- **UI**: Jetpack Compose + Material 3 (`compose-bom:2024.10.01`)
-- **Multi-Profile Engine**: `androidx.webkit:webkit:1.12.1`
-- **Build System**: Gradle Kotlin DSL (`compileSdk = 34`, `minSdk = 26`, `targetSdk = 34`)
-
----
+- Kotlin (JVM target 17), Jetpack Compose + Material 3 (`compose-bom:2024.10.01`)
+- `androidx.webkit:webkit:1.12.1` (multi-profile)
+- Gradle Kotlin DSL (`compileSdk = 35`, `minSdk = 26`, `targetSdk = 35`)
+- Cloudflare Workers + D1 untuk Muse Space
 
 ## Struktur Proyek
 
 ```text
-app/src/main/
-├── AndroidManifest.xml
-├── proguard-rules.pro
-├── java/com/adpai/museadp/
-│   ├── MainActivity.kt              # Entry point, state, lifecycle & handler deep-link notifikasi
-│   ├── MuseWebViewManager.kt        # Multi-profile WebView pool, cookie, download & triggerWebAction
-│   ├── MuseNotificationHelper.kt    # Channel, notifikasi pesan masuk & approval + PendingIntent per akun
-│   ├── AccountRepository.kt         # Persistensi akun (termasuk detectedName/vmState/unread/approvals/tasks)
-│   ├── TelemetryCollector.kt        # Pembacaan memori, storage & probe HTTPS muse.ai
-│   └── ui/
-│       ├── AccountSwitcherScreen.kt # Navigasi 3 tab (Akun/Monitor/Sesi) & kartu akun (badge unread/approval/VM)
-│       ├── MonitorPage.kt           # Halaman telemetri, statistik & kartu MUSE OPS (scheduled tasks)
-│       ├── SessionsPage.kt          # Halaman manajemen sesi RAM & cookie
-│       ├── AddAccountSheet.kt       # Bottom sheet pembuatan profil baru
-│       ├── WebViewWorkspaceScreen.kt# WebView + floating account switcher + quick-bar (Chats/Search/Settings)
-│       ├── Models.kt                # Data model & enum UI (@Immutable)
-│       └── Theme.kt                 # Palet warna & tipografi Neo-Bento
-└── res/                             # Ikon adaptif launcher & tema system bar
+app/src/main/java/com/adpai/museadp/
+├── MainActivity.kt            # Entry point, state, tab Akun/Monitor/Grup/Pengaturan
+├── MuseWebViewManager.kt      # Pool WebView multi-profil, bridge JS, sync kuota, URL terakhir
+├── SpaceWebViewBridge.kt      # Dispatch prompt grup ke composer muse.ai + tangkap balasan
+├── GroupRoom.kt               # State & logika tab Grup (mention, swipe, kirim ulang)
+├── CloudflareSpaceClient.kt   # Client API Worker Muse Space (endpoint default transparan)
+├── GitHubUpdateManager.kt     # Auto-update dari GitHub Releases repo ini
+├── MuseNotificationHelper.kt  # Notifikasi pesan masuk & persetujuan
+├── AccountRepository.kt       # Persistensi akun
+├── TelemetryCollector.kt      # Telemetri lokal + probe muse.ai
+└── ui/                        # Card-stack akun, Grup, Monitor, Pengaturan, workspace
+cloudflare-space/              # Server Muse Space (Cloudflare Worker + D1)
 ```
 
----
+## Cara Build
 
-## Cara Build Lokal
+Prasyarat: JDK 17/21, Android SDK (`platforms;android-35`, `build-tools;35.0.0`).
 
-### Prasyarat
-- JDK 17 atau JDK 21
-- Android SDK (`platforms;android-34`, `build-tools;34.0.0`)
-
-### 1. Debug Build
 ```bash
-./gradlew assembleDebug
+./gradlew assembleDebug     # APK debug
+./gradlew assembleRelease   # APK rilis (R8; signing dari keystore.properties bila ada)
 ```
 
-### 2. Release Build (Signed + R8)
-1. Siapkan Android keystore (`.jks`) dan tempatkan di `keystore/muse-release.jks`.
-2. Salin template konfigurasi signing:
-   ```bash
-   cp keystore.properties.example keystore.properties
-   ```
-3. Isi `storeFile`, `storePassword`, `keyAlias`, dan `keyPassword` pada `keystore.properties` (file ini diabaikan oleh `.gitignore`).
-4. Jalankan build release:
-   ```bash
-   ./gradlew assembleRelease
-   ```
-   Output APK berada di `app/build/outputs/apk/release/app-release.apk`.
+Signing rilis: salin `keystore.properties.example` ke `keystore.properties`, isi `storeFile`/`storePassword`/`keyAlias`/`keyPassword` (dan `storeType=PKCS12` bila keystore berformat PKCS12). File itu dan keystore **tidak pernah** di-commit.
 
----
+## Catatan Keamanan
 
-## Catatan Keamanan & Distribusi
-
-- File `keystore/`, `keystore.properties`, `local.properties`, `*.jks`, `*.apk`, dan `*.aab` tidak di-commit ke Git (lihat `.gitignore`). **Jangan pernah menambahkan kredensial atau password keystore ke repositori ini.**
-- Binary APK siap pasang tersedia melalui halaman **GitHub Releases**.
-- `android:usesCleartextTraffic="false"` aktif pada `AndroidManifest.xml` sehingga koneksi dibatasi hanya ke HTTPS.
-- Izin yang diminta: `INTERNET` dan `POST_NOTIFICATIONS` (untuk notifikasi pesan masuk & approval).
+- `keystore/`, `keystore.properties`, `local.properties`, `*.jks`, `*.keystore`, `*.apk`, `*.aab` diabaikan Git. Jangan pernah commit kredensial.
+- `usesCleartextTraffic=false` — hanya HTTPS.
+- Izin: `INTERNET`, `POST_NOTIFICATIONS`, `REQUEST_INSTALL_PACKAGES`.
+- Fitur akun biasa terhubung langsung ke `muse.ai` tanpa server perantara dan tanpa analytics. Hanya tab Grup yang memakai Worker Muse Space (default: Worker milik sendiri di atas).

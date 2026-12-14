@@ -1,158 +1,183 @@
 package com.adpai.museadp.ui
 
+import android.graphics.BitmapFactory
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Face
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.WorkOutline
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.io.File
 
 /**
- * Palet Neo-Bento Editorial terinspirasi monitor.gtplabs.id:
- * Canvas Cream (#FAF4DF), Ink (#1B1B1F), Teal (#2A7566),
- * Yellow (#F6B531), Pink (#F4768B), Lavender (#AFAAF5), Orange (#F59A5B).
+ * Warm Coral-Orange Editorial palette inspired by the user's visual reference:
+ * Alabaster canvas (#F6F5F1), pure white rounded cards (#FFFFFF),
+ * vibrant tangerine-orange hero & primary accent (#EC6619),
+ * and deep obsidian bottom navigation bar (#111113).
  */
 object MuseColors {
-    val CanvasBg = Color(0xFFFAF4DF)
+    // Clean airy light surfaces (inspired by SBANK / Cards reference)
+    val CanvasBg = Color(0xFFF4F6FA)
     val SurfaceWhite = Color(0xFFFFFFFF)
-    val SurfaceSand = Color(0xFFEFE7CB)
-    val Ink = Color(0xFF1B1B1F)
+    val SurfaceSoft = Color(0xFFEEF1F7)
+    val SurfaceMuted = Color(0xFFE1E6F0)
 
-    val TextPrimary = Color(0xFF1B1B1F)
-    val TextSecondary = Color(0xFF46443C)
-    val TextMuted = Color(0xFF5E5A4D)
+    // Borders
+    val BorderSubtle = Color(0xFFE7EBF3)
+    val BorderStrong = Color(0xFFD2D8E4)
 
-    val Teal = Color(0xFF2A7566)
-    val TealDeep = Color(0xFF1F5E52)
-    val TealSoft = Color(0xFFBFE3D8)
-    val TealBg = Color(0xFFE6F4EF)
-    val TealInk = Color(0xFF14493F)
+    // Text hierarchy (WCAG AA+ on White & Ice Canvas)
+    val TextPrimary = Color(0xFF141519)
+    val TextSecondary = Color(0xFF565C6B)
+    val TextMuted = Color(0xFF6B7282)
 
-    val Yellow = Color(0xFFF6B531)
-    val YellowSoft = Color(0xFFFFE08A)
-    val YellowBg = Color(0xFFFFF6D4)
-    val YellowInk = Color(0xFF5C3D00)
+    // Primary Cobalt Accent (matching reference Cards / Overview blue)
+    val Accent = Color(0xFF2D7FF9)
+    val AccentSoft = Color(0xFFEAF2FF)
+    val AccentBorder = Color(0xFFC2DAFE)
+    val AccentText = Color(0xFF1657B8)
+    val InkOnAccent = Color(0xFFFFFFFF)
 
-    val Pink = Color(0xFFF4768B)
-    val PinkSoft = Color(0xFFFFC9D2)
-    val PinkBg = Color(0xFFFFEDEF)
-    val PinkDeep = Color(0xFFA3203E)
+    // Clean light bottom nav bar
+    val NavBarBg = Color(0xFFFFFFFF)
+    val NavIconActive = Color(0xFF141519)
+    val NavIconInactive = Color(0xFF8C93A4)
 
-    val Lavender = Color(0xFFAFAAF5)
-    val LavenderSoft = Color(0xFFD5D2FF)
-    val LavenderBg = Color(0xFFEEEDFF)
-    val LavenderDeep = Color(0xFF4F49C4)
+    // Semantic status tokens
+    val StatusLive = Color(0xFF189E68)
+    val StatusLiveBg = Color(0xFFE6F7F0)
+    val StatusLiveText = Color(0xFF0E6E47)
 
-    val Orange = Color(0xFFF59A5B)
-    val OrangeSoft = Color(0xFFFFD2AE)
-    val OrangeBg = Color(0xFFFFEBDB)
-    val OrangeInk = Color(0xFF6E3300)
+    val StatusInfo = Color(0xFF2D7FF9)
+    val StatusInfoBg = Color(0xFFEAF2FF)
+    val StatusInfoText = Color(0xFF1657B8)
 
-    val BorderSubtle = Color(0x1F1B1B1F)
-    val BorderStrong = Color(0x381B1B1F)
+    val StatusDanger = Color(0xFFE03E59)
+    val StatusDangerBg = Color(0xFFFDECEF)
+    val StatusDangerText = Color(0xFFA31B33)
 
-    // Dark workspace tokens for WebView screen (muse.ai)
-    val ObsidianBg = Color(0xFF060A07)
-    val SurfaceGlass = Color(0xEB1B1B1F)
-    val SurfaceElevated = Color(0xFF141816)
-    val MintPrimary = Color(0xFF7BF1A8)
-    val MintBright = Color(0xFFA3F7BE)
-    val InkOnMint = Color(0xFF06110A)
-    val WorkspaceTextPrimary = Color(0xFFF7F7F5)
-    val WorkspaceTextSecondary = Color(0xFFB7C0B9)
-    val WorkspaceTextMuted = Color(0xFF8A948D)
-    val WorkspaceBorder = Color(0x33FFFFFF)
+    // Chart capsule accents
+    val BarViolet = Color(0xFF8B6CF6)
+    val BarBlue = Color(0xFF2D7FF9)
+    val BarOlive = Color(0xFF22B07D)
+    val BarOchre = Color(0xFFF2994A)
+    val BarOrange = Color(0xFF2D7FF9)
 
-    val StatusActive = Teal
-    val StatusNew = Yellow
-    val DangerRed = Color(0xFFE5506A)
-    val DangerInk = Color(0xFF8F1530)
+    // Dark WebView workspace overlay tokens
+    val ObsidianBg = Color(0xFF0B0D0F)
+    val SurfaceGlass = Color(0xF0141619)
+    val SurfaceElevated = Color(0xFF1C1F24)
+    val SurfaceHigh = Color(0xFF242830)
+    val WorkspaceBorder = Color(0xFF313742)
+    val WorkspaceTextPrimary = Color(0xFFF5F6F8)
+    val WorkspaceTextSecondary = Color(0xFFA8B0BC)
+    val WorkspaceTextMuted = Color(0xFF7D8592)
 }
 
-private val MuseLightColorScheme = lightColorScheme(
-    primary = MuseColors.Teal,
+private val MuseEditorialColorScheme = lightColorScheme(
+    primary = MuseColors.Accent,
     onPrimary = Color.White,
-    primaryContainer = MuseColors.TealBg,
-    onPrimaryContainer = MuseColors.TealInk,
-    secondary = MuseColors.Yellow,
-    onSecondary = MuseColors.Ink,
+    primaryContainer = MuseColors.AccentSoft,
+    onPrimaryContainer = MuseColors.AccentText,
+    secondary = MuseColors.StatusLive,
+    onSecondary = Color.White,
     background = MuseColors.CanvasBg,
-    onBackground = MuseColors.Ink,
+    onBackground = MuseColors.TextPrimary,
     surface = MuseColors.SurfaceWhite,
-    onSurface = MuseColors.Ink,
-    surfaceVariant = MuseColors.SurfaceSand,
+    onSurface = MuseColors.TextPrimary,
+    surfaceVariant = MuseColors.SurfaceSoft,
     onSurfaceVariant = MuseColors.TextSecondary,
     outline = MuseColors.BorderSubtle,
-    error = MuseColors.DangerRed,
+    error = MuseColors.StatusDanger,
     onError = Color.White
 )
 
 val MuseTypography = Typography(
     displaySmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.ExtraBold,
-        fontSize = 32.sp,
-        lineHeight = 36.sp,
-        letterSpacing = (-0.8).sp,
+        fontWeight = FontWeight.Bold,
+        fontSize = 34.sp,
+        lineHeight = 38.sp,
+        letterSpacing = (-1.0).sp,
         fontFeatureSettings = "tnum"
     ),
     headlineSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.ExtraBold,
+        fontWeight = FontWeight.Bold,
         fontSize = 22.sp,
         lineHeight = 27.sp,
-        letterSpacing = (-0.4).sp
+        letterSpacing = (-0.5).sp
     ),
     titleMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 16.sp,
         lineHeight = 22.sp,
         fontFeatureSettings = "tnum"
     ),
     titleSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 14.sp,
         lineHeight = 20.sp,
         fontFeatureSettings = "tnum"
     ),
     bodyMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Medium,
+        fontWeight = FontWeight.Normal,
         fontSize = 14.sp,
         lineHeight = 20.sp
     ),
     bodySmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Medium,
+        fontWeight = FontWeight.Normal,
         fontSize = 12.sp,
-        lineHeight = 16.sp,
+        lineHeight = 17.sp,
         fontFeatureSettings = "tnum"
     ),
     labelLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 13.sp,
         lineHeight = 18.sp
     ),
     labelMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 11.sp,
         lineHeight = 14.sp,
         fontFeatureSettings = "tnum"
@@ -164,7 +189,7 @@ fun MuseVaultTheme(
     content: @Composable () -> Unit
 ) {
     MaterialTheme(
-        colorScheme = MuseLightColorScheme,
+        colorScheme = MuseEditorialColorScheme,
         typography = MuseTypography,
         content = content
     )
@@ -184,13 +209,13 @@ fun MonitorCanvasBackground(
 }
 
 @Composable
-fun BentoCard(
+fun EditorialCard(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(24.dp),
+    shape: Shape = RoundedCornerShape(22.dp),
     containerColor: Color = MuseColors.SurfaceWhite,
     borderColor: Color = MuseColors.BorderSubtle,
     borderWidth: Dp = 1.dp,
-    shadowElevation: Dp = 2.dp,
+    shadowElevation: Dp = 0.dp,
     onClick: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
@@ -213,5 +238,87 @@ fun BentoCard(
             shadowElevation = shadowElevation,
             content = content
         )
+    }
+}
+
+fun avatarPresetVector(preset: AvatarIconPreset): ImageVector? = when (preset) {
+    AvatarIconPreset.INITIALS -> null
+    AvatarIconPreset.PERSON -> Icons.Rounded.Person
+    AvatarIconPreset.HEADPHONES -> Icons.Rounded.Headphones
+    AvatarIconPreset.WORK -> Icons.Rounded.WorkOutline
+    AvatarIconPreset.CODE -> Icons.Rounded.Code
+    AvatarIconPreset.FACE -> Icons.Rounded.Face
+    AvatarIconPreset.BOLT -> Icons.Rounded.Bolt
+}
+
+@Composable
+fun AccountAvatar(
+    account: MuseAccount,
+    size: Dp = 46.dp,
+    showLiveDot: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val bitmap = remember(account.avatarPath) {
+        account.avatarPath?.takeIf { File(it).exists() }?.let { path ->
+            runCatching { BitmapFactory.decodeFile(path)?.asImageBitmap() }.getOrNull()
+        }
+    }
+    val iconVector = avatarPresetVector(AvatarIconPreset.fromId(account.avatarIconId))
+
+    Box(
+        modifier = modifier.size(size),
+        contentAlignment = Alignment.Center
+    ) {
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap,
+                contentDescription = "Avatar ${account.label}",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape)
+                    .border(1.5.dp, account.accentColor.copy(alpha = 0.45f), CircleShape)
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape)
+                    .background(account.accentColor.copy(alpha = 0.14f))
+                    .border(1.dp, account.accentColor.copy(alpha = 0.30f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                if (iconVector != null) {
+                    Icon(
+                        imageVector = iconVector,
+                        contentDescription = "Avatar ${account.label}",
+                        tint = account.accentColor,
+                        modifier = Modifier.size(size * 0.48f)
+                    )
+                } else {
+                    Text(
+                        text = account.initials,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = (size.value * 0.33f).sp
+                        ),
+                        color = account.accentColor
+                    )
+                }
+            }
+        }
+
+        if (showLiveDot) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .size(13.dp)
+                    .clip(CircleShape)
+                    .background(MuseColors.SurfaceWhite)
+                    .padding(2.dp)
+                    .clip(CircleShape)
+                    .background(MuseColors.StatusLive)
+            )
+        }
     }
 }

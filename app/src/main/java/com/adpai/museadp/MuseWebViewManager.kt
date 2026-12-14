@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -28,6 +30,7 @@ import com.adpai.museadp.ui.MuseUsageQuota
 import org.json.JSONObject
 
 class MuseWebViewManager {
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val cachedWebViews = LinkedHashMap<String, WebView>(4, 0.75f, true)
     private val progressCallbacks = mutableMapOf<String, (Int) -> Unit>()
     private val usageCallbacks = mutableMapOf<String, (MuseUsageQuota, Boolean) -> Unit>()
@@ -36,7 +39,6 @@ class MuseWebViewManager {
     private val identityCallbacks = mutableMapOf<String, (String) -> Unit>()
     private val sessionStatusCallbacks = mutableMapOf<String, (String?, String?, Boolean) -> Unit>()
     private val incomingMessageCallbacks = mutableMapOf<String, (String) -> Unit>()
-    private val replyFinishedCallbacks = mutableMapOf<String, (String) -> Unit>()
     private val approvalsCallbacks = mutableMapOf<String, (Int) -> Unit>()
     private val scheduledTasksCallbacks = mutableMapOf<String, (List<String>) -> Unit>()
 
@@ -45,14 +47,12 @@ class MuseWebViewManager {
         onIdentityDetected: (String) -> Unit,
         onSessionStatus: (vmState: String?, vmName: String?, expired: Boolean) -> Unit,
         onIncomingMessage: (String) -> Unit,
-        onReplyFinished: (String) -> Unit,
         onApprovalsUpdated: (Int) -> Unit,
         onScheduledTasksUpdated: (List<String>) -> Unit
     ) {
         identityCallbacks[accountId] = onIdentityDetected
         sessionStatusCallbacks[accountId] = onSessionStatus
         incomingMessageCallbacks[accountId] = onIncomingMessage
-        replyFinishedCallbacks[accountId] = onReplyFinished
         approvalsCallbacks[accountId] = onApprovalsUpdated
         scheduledTasksCallbacks[accountId] = onScheduledTasksUpdated
     }
@@ -102,24 +102,32 @@ class MuseWebViewManager {
         onShowFileChooser: (
             filePathCallback: ValueCallback<Array<Uri>>,
             fileChooserParams: WebChromeClient.FileChooserParams
-        ) -> Boolean
+        ) -> Boolean,
+        forBackground: Boolean = false
     ): WebView {
         progressCallbacks[account.id] = onProgressChanged
         usageCallbacks[account.id] = onUsageCaptured
         syncFailedCallbacks[account.id] = onUsageSyncFailed
         rendererGoneCallbacks[account.id] = onRendererGone
-        pauseOtherWebViews(exceptId = account.id)
 
         cachedWebViews[account.id]?.let { existing ->
-            (existing.parent as? ViewGroup)?.removeView(existing)
+            if (!forBackground) {
+                (existing.parent as? ViewGroup)?.removeView(existing)
+                setWebViewFocusability(existing, allowFocus = true)
+            } else {
+                setWebViewFocusability(existing, allowFocus = false)
+            }
             existing.post {
                 existing.resumeTimers()
                 existing.onResume()
+                if (!forBackground) {
+                    setAccountBackgroundState(account.id, inBackground = false)
+                }
                 existing.requestLayout()
                 existing.invalidate()
                 if (existing.url.isNullOrBlank() || existing.url == "about:blank") {
-                    existing.loadUrl(account.targetUrl)
-                } else {
+                    existing.loadUrl(getSavedOrDefaultUrl(context, account))
+                } else if (!forBackground) {
                     existing.evaluateJavascript("window.__museSyncUsageNow && window.__museSyncUsageNow(false)", null)
                 }
             }
@@ -144,6 +152,7 @@ class MuseWebViewManager {
             isVerticalScrollBarEnabled = true
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            setWebViewFocusability(this, allowFocus = !forBackground)
 
             addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
                 override fun onViewAttachedToWindow(v: View) {
@@ -172,7 +181,7 @@ class MuseWebViewManager {
                 displayZoomControls = false
             }
 
-            addJavascriptInterface(MuseUsageBridge(account.id), "MuseContainerBridge")
+            addJavascriptInterface(MuseUsageBridge(context.applicationContext, account.id), "MuseContainerBridge")
 
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(
@@ -193,6 +202,7 @@ class MuseWebViewManager {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
                     if (view != null && url?.contains("muse.ai", ignoreCase = true) == true) {
+                        saveLastMuseUrl(context, account.id, url)
                         view.evaluateJavascript(USAGE_OBSERVER_JS, null)
                     }
                 }
@@ -242,15 +252,20 @@ class MuseWebViewManager {
 
     private fun configureIsolatedProfile(webView: WebView, profileId: String) {
         if (isMultiProfileSupported) {
-            val profile = ProfileStore.getInstance().getOrCreateProfile(profileId)
-            WebViewCompat.setProfile(webView, profileId)
-            profile.cookieManager.setAcceptCookie(true)
-            profile.cookieManager.setAcceptThirdPartyCookies(webView, true)
+            bindIsolatedProfile(webView, profileId)
         } else {
             val cookieManager = CookieManager.getInstance()
             cookieManager.setAcceptCookie(true)
             cookieManager.setAcceptThirdPartyCookies(webView, true)
         }
+    }
+
+    internal fun bindIsolatedProfile(webView: WebView, profileId: String) {
+        check(isMultiProfileSupported)
+        val profile = ProfileStore.getInstance().getOrCreateProfile(profileId)
+        WebViewCompat.setProfile(webView, profileId)
+        profile.cookieManager.setAcceptCookie(true)
+        profile.cookieManager.setAcceptThirdPartyCookies(webView, true)
     }
 
     private fun enqueueDownload(
@@ -315,15 +330,93 @@ class MuseWebViewManager {
         }
     }
 
-    fun pauseAllWebViews() {
-        pauseOtherWebViews(exceptId = null)
+    fun pauseAllWebViews(exceptIds: Set<String> = emptySet()) {
+        cachedWebViews.forEach { (id, webView) ->
+            if (id !in exceptIds) {
+                runCatching { webView.onPause() }
+            }
+        }
+    }
+
+    fun nudgeWarmWebViews(accountIds: Set<String>) {
+        accountIds.forEach { id ->
+            val webView = cachedWebViews[id] ?: return@forEach
+            runCatching {
+                webView.resumeTimers()
+                webView.onResume()
+                nudgeWebViewPaint(webView)
+                webView.evaluateJavascript("window.dispatchEvent(new Event('focus'));", null)
+            }
+        }
     }
 
     fun resumeActiveWebView(accountId: String) {
         val webView = cachedWebViews[accountId] ?: return
         runCatching {
+            setWebViewFocusability(webView, allowFocus = true)
             nudgeWebViewPaint(webView)
         }
+    }
+
+    fun resumeAllWarmWebViews() {
+        cachedWebViews.values.forEach { webView ->
+            runCatching {
+                webView.resumeTimers()
+                webView.onResume()
+            }
+        }
+    }
+
+    private fun setWebViewFocusability(webView: WebView, allowFocus: Boolean) {
+        if (!allowFocus) {
+            webView.clearFocus()
+        }
+        webView.isFocusable = allowFocus
+        webView.isFocusableInTouchMode = allowFocus
+        webView.descendantFocusability = if (allowFocus) {
+            ViewGroup.FOCUS_BEFORE_DESCENDANTS
+        } else {
+            ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        }
+    }
+
+    fun attachToBackgroundHost(accountId: String, host: ViewGroup) {
+        val webView = cachedWebViews[accountId] ?: return
+        runCatching {
+            setWebViewFocusability(webView, allowFocus = false)
+            val currentParent = webView.parent as? ViewGroup
+            if (currentParent !== host) {
+                currentParent?.removeView(webView)
+                host.addView(
+                    webView,
+                    ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                )
+            }
+            webView.visibility = View.VISIBLE
+            webView.resumeTimers()
+            webView.onResume()
+            nudgeWebViewPaint(webView)
+            setAccountBackgroundState(accountId, inBackground = true)
+        }
+    }
+
+    fun setAccountBackgroundState(accountId: String, inBackground: Boolean) {
+        val webView = cachedWebViews[accountId] ?: return
+        runCatching {
+            webView.evaluateJavascript(
+                "window.__museSetBackground && window.__museSetBackground($inBackground);",
+                null
+            )
+        }
+    }
+
+    fun syncAccountUsageById(accountId: String): Boolean {
+        val webView = cachedWebViews[accountId] ?: return false
+        scanUsageNow(webView)
+        return true
     }
 
     private fun nudgeWebViewPaint(webView: WebView) {
@@ -399,6 +492,31 @@ class MuseWebViewManager {
         keys.forEach { destroyWebView(it, clearCache = false) }
     }
 
+    fun getSavedOrDefaultUrl(context: Context, account: MuseAccount): String =
+        resolveInitialUrl(context, account)
+
+    private fun saveLastMuseUrl(context: Context, accountId: String, rawUrl: String?) {
+        val url = rawUrl?.trim() ?: return
+        if (!url.startsWith("https://") || !url.contains("muse.ai", ignoreCase = true)) return
+        val lower = url.lowercase()
+        if (lower.contains("/login") || lower.contains("/signin") || lower.contains("/auth") || lower.contains("/oauth") || lower.contains("/logout")) {
+            return
+        }
+        context.applicationContext
+            .getSharedPreferences(PREFS_LAST_URLS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(accountId, url)
+            .apply()
+    }
+
+    fun clearSavedUrl(context: Context, accountId: String) {
+        context.applicationContext
+            .getSharedPreferences(PREFS_LAST_URLS, Context.MODE_PRIVATE)
+            .edit()
+            .remove(accountId)
+            .apply()
+    }
+
     fun scanUsageNow(webView: WebView) {
         webView.evaluateJavascript(USAGE_OBSERVER_JS) {
             webView.evaluateJavascript("window.__museSyncUsageNow && window.__museSyncUsageNow(true)", null)
@@ -406,8 +524,13 @@ class MuseWebViewManager {
     }
 
     private inner class MuseUsageBridge(
+        private val appContext: Context,
         private val accountId: String
     ) {
+        @JavascriptInterface
+        fun onUrlChanged(url: String) {
+            saveLastMuseUrl(appContext, accountId, url)
+        }
         @JavascriptInterface
         fun onUsageParsed(jsonPayload: String, isManual: Boolean) {
             val parsed = runCatching {
@@ -433,24 +556,14 @@ class MuseWebViewManager {
 
             if (parsed.weeklyUsedPercent == null && parsed.additionalUsedPercent == null) return
 
-            val webView = cachedWebViews[accountId]
-            if (webView != null) {
-                webView.post {
-                    usageCallbacks[accountId]?.invoke(parsed, isManual)
-                }
-            } else {
+            mainHandler.post {
                 usageCallbacks[accountId]?.invoke(parsed, isManual)
             }
         }
 
         @JavascriptInterface
         fun onSyncFailed() {
-            val webView = cachedWebViews[accountId]
-            if (webView != null) {
-                webView.post {
-                    syncFailedCallbacks[accountId]?.invoke()
-                }
-            } else {
+            mainHandler.post {
                 syncFailedCallbacks[accountId]?.invoke()
             }
         }
@@ -476,12 +589,6 @@ class MuseWebViewManager {
         }
 
         @JavascriptInterface
-        fun onReplyFinished(preview: String) {
-            val clean = preview.trim()
-            postToWebView { replyFinishedCallbacks[accountId]?.invoke(clean) }
-        }
-
-        @JavascriptInterface
         fun onApprovalsUpdated(count: Int) {
             postToWebView { approvalsCallbacks[accountId]?.invoke(count.coerceAtLeast(0)) }
         }
@@ -501,20 +608,65 @@ class MuseWebViewManager {
         }
 
         private fun postToWebView(block: () -> Unit) {
-            val webView = cachedWebViews[accountId]
-            if (webView != null) {
-                webView.post(block)
-            } else {
-                block()
-            }
+            mainHandler.post(block)
         }
     }
 
     companion object {
-        private const val MAX_WARM_WEBVIEWS = 3
+        private const val MAX_WARM_WEBVIEWS = 6
+        private const val PREFS_LAST_URLS = "muse_last_urls"
+
+        fun resolveInitialUrl(context: Context, account: MuseAccount): String {
+            val saved = context.applicationContext
+                .getSharedPreferences(PREFS_LAST_URLS, Context.MODE_PRIVATE)
+                .getString(account.id, null)
+                ?.trim()
+            return if (!saved.isNullOrBlank() && saved.startsWith("https://") && saved.contains("muse.ai", ignoreCase = true)) {
+                saved
+            } else {
+                account.targetUrl
+            }
+        }
         private val USAGE_OBSERVER_JS = """
             (function() {
               if (!location.hostname || location.hostname.indexOf('muse.ai') === -1) return;
+
+              if (!window.__museVisibilityPatched) {
+                window.__museVisibilityPatched = true;
+                try {
+                  Object.defineProperty(document, 'hidden', { configurable: true, get: function() { return false; } });
+                  Object.defineProperty(document, 'visibilityState', { configurable: true, get: function() { return 'visible'; } });
+                } catch (e) {}
+              }
+
+              if (!window.__museUrlTrackerInstalled) {
+                window.__museUrlTrackerInstalled = true;
+                var notifyUrl = function() {
+                  try {
+                    if (window.MuseContainerBridge && window.MuseContainerBridge.onUrlChanged) {
+                      window.MuseContainerBridge.onUrlChanged(String(location.href || ''));
+                    }
+                  } catch (e) {}
+                };
+                var origPush = history.pushState;
+                var origReplace = history.replaceState;
+                if (origPush) {
+                  history.pushState = function() {
+                    var r = origPush.apply(this, arguments);
+                    notifyUrl();
+                    return r;
+                  };
+                }
+                if (origReplace) {
+                  history.replaceState = function() {
+                    var r = origReplace.apply(this, arguments);
+                    notifyUrl();
+                    return r;
+                  };
+                }
+                window.addEventListener('popstate', notifyUrl);
+                notifyUrl();
+              }
 
               var FALLBACK_SUB_ACTION_ID = '406cd44441421b58cea8309747129141947de9f499';
 
@@ -706,21 +858,24 @@ class MuseWebViewManager {
                 window.__museQuotaFetching = true;
                 try {
                   var actionId = await resolveSubscriptionActionId();
-                  var res = await window.__museRawFetch('/', {
-                    method: 'POST',
-                    credentials: 'include',
-                    headers: {
-                      'Accept': 'text/x-component',
-                      'Content-Type': 'text/plain;charset=UTF-8',
-                      'Next-Action': actionId
-                    },
-                    body: JSON.stringify([{ includeAgreement: false }])
-                  });
-                  if (res && res.ok) {
-                    var txt = await res.text();
-                    var parsed = parseRscText(txt);
-                    if (parsed) {
-                      return emitQuota(parsed, isManual);
+                  var endpoints = [location.pathname || '/', '/'];
+                  for (var ei = 0; ei < endpoints.length; ei++) {
+                    var res = await window.__museRawFetch(endpoints[ei], {
+                      method: 'POST',
+                      credentials: 'include',
+                      headers: {
+                        'Accept': 'text/x-component',
+                        'Content-Type': 'text/plain;charset=UTF-8',
+                        'Next-Action': actionId
+                      },
+                      body: JSON.stringify([{ includeAgreement: false }])
+                    });
+                    if (res && res.ok) {
+                      var txt = await res.text();
+                      var parsed = parseRscText(txt);
+                      if (parsed) {
+                        return emitQuota(parsed, isManual);
+                      }
                     }
                   }
                 } catch (e) {
@@ -736,13 +891,7 @@ class MuseWebViewManager {
                   var domParsed = extractDomUsage();
                   ok = emitQuota(domParsed, isManual);
                 }
-                // Dulu: kegagalan hanya dilaporkan bila sync manual, jadi
-                // sync otomatis yang gagal diam saja. Sekarang: setiap
-                // kegagalan dilaporkan lewat onSyncFailed, supaya aplikasi
-                // bisa menampilkan status "Sync kuota gagal" + tombol coba
-                // lagi. onSyncFailed di sisi Kotlin hanya menyalakan flag
-                // (dibersihkan saat sync berhasil), jadi tidak ada spam.
-                if (!ok && window.MuseContainerBridge && window.MuseContainerBridge.onSyncFailed) {
+                if (!ok && isManual && window.MuseContainerBridge && window.MuseContainerBridge.onSyncFailed) {
                   window.MuseContainerBridge.onSyncFailed();
                 }
                 return ok;
@@ -812,10 +961,124 @@ class MuseWebViewManager {
               if (!window.__museExtendedObserversInstalled) {
                 window.__museExtendedObserversInstalled = true;
                 window.__musePageSettled = false;
+                window.__museInBackground = false;
+                window.__museBgBaselineText = '';
+                window.__museBgLastEmittedText = '';
+                window.__museBgPollTimer = null;
                 window.__museLastAssistantCount = 0;
+                window.__museLastAssistantText = '';
+                window.__musePendingPreview = '';
+                window.__museReplyDebounce = null;
                 window.__museLastIdentity = '';
                 window.__museLastApprovals = -1;
                 window.__museLastTasksJson = '';
+
+                function queryAssistantNodes() {
+                  var primary = document.querySelectorAll(
+                    '[data-message-item][data-message-role="assistant"], ' +
+                    '[data-message-author-role="assistant"], ' +
+                    '[data-testid*="assistant-message" i], ' +
+                    '[aria-label*="Assistant message" i], ' +
+                    '[data-role="assistant"]'
+                  );
+                  if (primary && primary.length > 0) return primary;
+                  return document.querySelectorAll('main [class*="prose"], main article');
+                }
+
+                function extractCleanText(el) {
+                  if (!el) return '';
+                  return String(el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+                }
+
+                function getReadableBodyText() {
+                  try {
+                    var root = document.querySelector('main') || document.body;
+                    if (!root) return '';
+                    var raw = String(root.innerText || '').replace(/\b\d{1,2}:\d{2}(?::\d{2})?\b/g, '').replace(/\s+/g, ' ').trim();
+                    return raw;
+                  } catch (e) {
+                    return '';
+                  }
+                }
+
+                function checkBackgroundBodyDelta() {
+                  try {
+                    if (!window.__museInBackground || !window.__museBgReady) return;
+                    var nowText = getReadableBodyText();
+                    if (!nowText) return;
+                    if (!window.__museBgBaselineText) {
+                      window.__museBgBaselineText = nowText;
+                      return;
+                    }
+                    // Only trigger when genuinely new reply text is added (length grows by >= 12 chars)
+                    var grew = nowText.length - window.__museBgBaselineText.length >= 12;
+                    var tailNow = nowText.slice(-140);
+                    if (grew && tailNow !== window.__museBgLastEmittedText) {
+                      window.__museBgBaselineText = nowText;
+                      window.__museBgLastEmittedText = tailNow;
+                      if (window.MuseContainerBridge && window.MuseContainerBridge.onIncomingMessage) {
+                        window.MuseContainerBridge.onIncomingMessage(tailNow);
+                      }
+                    }
+                  } catch (e) {}
+                }
+
+                window.__museSetBackground = function(inBg) {
+                  window.__museInBackground = !!inBg;
+                  window.__museBgReady = false;
+                  if (window.__museBgPollTimer) {
+                    clearInterval(window.__museBgPollTimer);
+                    window.__museBgPollTimer = null;
+                  }
+                  if (window.__museBgArmTimer) {
+                    clearTimeout(window.__museBgArmTimer);
+                    window.__museBgArmTimer = null;
+                  }
+                  if (window.__museReplyDebounce) {
+                    clearTimeout(window.__museReplyDebounce);
+                    window.__museReplyDebounce = null;
+                  }
+                  if (window.__museInBackground) {
+                    // Snapshot baseline immediately and arm after 800ms settle to ignore leaving transitions
+                    window.__museBgBaselineText = getReadableBodyText();
+                    window.__museBgLastEmittedText = window.__museBgBaselineText.slice(-140);
+                    window.__museBgArmTimer = setTimeout(function() {
+                      if (!window.__museInBackground) return;
+                      window.__museBgReady = true;
+                      window.__museBgPollTimer = setInterval(checkBackgroundBodyDelta, 1500);
+                    }, 800);
+                  } else {
+                    window.__museBgBaselineText = '';
+                    window.__museBgLastEmittedText = '';
+                    var msgs = queryAssistantNodes();
+                    window.__museLastAssistantCount = msgs.length;
+                    window.__museLastAssistantText = msgs.length > 0 ? extractCleanText(msgs[msgs.length - 1]) : '';
+                  }
+                };
+
+                function probeSessionOnce() {
+                  try {
+                    if (window.__museSessionProbed) return;
+                    window.__museSessionProbed = true;
+                    window.__museRawFetch('/api/session', { credentials: 'include' }).then(function(r) {
+                      if (!r.ok) {
+                        if (r.status === 401 && window.MuseContainerBridge && window.MuseContainerBridge.onSessionStatus) {
+                          window.MuseContainerBridge.onSessionStatus('', '', true);
+                        }
+                        return null;
+                      }
+                      return r.json();
+                    }).then(function(sData) {
+                      if (sData && window.MuseContainerBridge && window.MuseContainerBridge.onSessionStatus) {
+                        var st = sData.vm_state || sData.status || (sData.vm && sData.vm.state) || '';
+                        var nm = sData.vm_name || (sData.vm && sData.vm.name) || '';
+                        if (st || nm) {
+                          window.MuseContainerBridge.onSessionStatus(String(st), String(nm), false);
+                        }
+                      }
+                    }).catch(function() {});
+                  } catch (e) {}
+                }
 
                 function detectIdentity() {
                   try {
@@ -870,127 +1133,41 @@ class MuseWebViewManager {
 
                 function detectIncomingAssistant() {
                   try {
-                    // Saat balasan sedang di-generate, pesan ini akan dilaporkan
-                    // sekali saja lewat onReplyFinished — jangan dobel.
-                    if (window.__museReplyGenerating) return;
-                    var msgs = document.querySelectorAll('[aria-label*="Assistant message" i], [data-testid*="assistant-message" i]');
+                    if (!window.__museInBackground) return;
+                    var msgs = queryAssistantNodes();
                     var count = msgs.length;
+                    var last = count > 0 ? msgs[count - 1] : null;
+                    var lastText = extractCleanText(last);
+
                     if (!window.__musePageSettled) {
                       window.__museLastAssistantCount = count;
+                      window.__museLastAssistantText = lastText;
                       return;
                     }
-                    if (count > window.__museLastAssistantCount) {
+
+                    var countIncreased = count > window.__museLastAssistantCount;
+                    var textChangedSignificantly = count > 0 &&
+                      lastText.length >= 6 &&
+                      lastText !== window.__museLastAssistantText &&
+                      (lastText.length - window.__museLastAssistantText.length >= 6 || countIncreased);
+
+                    if (countIncreased || textChangedSignificantly) {
                       window.__museLastAssistantCount = count;
-                      var last = msgs[count - 1];
-                      var preview = last && last.innerText ? last.innerText.trim().slice(0, 140) : 'Pesan baru dari Muse';
-                      if (window.MuseContainerBridge && window.MuseContainerBridge.onIncomingMessage) {
-                        window.MuseContainerBridge.onIncomingMessage(preview);
-                      }
+                      window.__musePendingPreview = lastText.slice(0, 140) || 'Pesan baru dari Muse';
+                      if (window.__museReplyDebounce) clearTimeout(window.__museReplyDebounce);
+                      window.__museReplyDebounce = setTimeout(function() {
+                        var latestMsgs = queryAssistantNodes();
+                        var latestEl = latestMsgs.length > 0 ? latestMsgs[latestMsgs.length - 1] : null;
+                        var finalText = extractCleanText(latestEl) || window.__musePendingPreview;
+                        if (finalText && finalText !== window.__museLastAssistantText) {
+                          window.__museLastAssistantText = finalText;
+                          if (window.MuseContainerBridge && window.MuseContainerBridge.onIncomingMessage) {
+                            window.MuseContainerBridge.onIncomingMessage(finalText.slice(0, 140));
+                          }
+                        }
+                      }, 1400);
                     }
                   } catch (e) {}
-                }
-
-                // Deteksi "Muse selesai menjawab" (port dari fork lama, digabung
-                // ke observer yang sudah ada — tanpa MutationObserver kedua):
-                // "lagi generate" = ada tombol Stop; "selesai" = tombol Stop
-                // hilang, atau teks stabil 2x cek setelah tumbuh. Dicek lewat
-                // observer di bawah + interval 1,5 dtk sebagai jaring pengaman.
-                window.__museReplyGenerating = false;
-                window.__museReplyStopSeen = false;
-                window.__museReplyLastLen = 0;
-                window.__museReplyStable = 0;
-                window.__museReplyGrowth = 0;
-                window.__museReplyInit = false;
-                window.__museReplyLastRun = 0;
-
-                function replyRootLen() {
-                  try { var r = document.querySelector('main') || document.body;
-                    return r ? (r.innerText || '').length : 0; } catch (e) { return 0; }
-                }
-
-                function replyStopPresent() {
-                  var sels = ['[aria-label*="Stop" i]', '[aria-label*="Berhenti" i]',
-                              '[aria-label*="Hentikan" i]', '[title*="Stop" i]',
-                              '[title*="Berhenti" i]', '[title*="Hentikan" i]'];
-                  for (var i = 0; i < sels.length; i++) {
-                    try { if (document.querySelector(sels[i])) return true; } catch (e) {}
-                  }
-                  var els = document.querySelectorAll('button, [role="button"]');
-                  for (var j = 0; j < els.length; j++) {
-                    var t = (els[j].innerText || '').trim().toLowerCase();
-                    if (t === 'stop' || t === 'berhenti' || t === 'hentikan' ||
-                        t === 'stop generating' || t === 'batalkan') return true;
-                  }
-                  return false;
-                }
-
-                function replyLastText() {
-                  var msgs = document.querySelectorAll('[aria-label*="Assistant message" i], [data-testid*="assistant-message" i]');
-                  for (var i = msgs.length - 1; i >= 0; i--) {
-                    var t = (msgs[i].innerText || '').replace(/\s+/g, ' ').trim();
-                    if (t.length > 10) return t.slice(0, 140);
-                  }
-                  var alt = document.querySelectorAll('[data-message-author-role="assistant"], [data-role="assistant"]');
-                  for (var k = alt.length - 1; k >= 0; k--) {
-                    var at = (alt[k].innerText || '').replace(/\s+/g, ' ').trim();
-                    if (at.length > 10) return at.slice(0, 140);
-                  }
-                  return '';
-                }
-
-                function replyFinish() {
-                  var preview = replyLastText();
-                  window.__museReplyGenerating = false;
-                  window.__museReplyStopSeen = false;
-                  window.__museReplyStable = 0;
-                  window.__museReplyGrowth = 0;
-                  window.__museReplyLastLen = 0;
-                  if (window.MuseContainerBridge && window.MuseContainerBridge.onReplyFinished) {
-                    window.MuseContainerBridge.onReplyFinished(preview);
-                  }
-                }
-
-                function checkReplyState() {
-                  var stop = replyStopPresent(), len = replyRootLen();
-                  if (!window.__museReplyInit) {
-                    window.__museReplyInit = true;
-                    window.__museReplyLastLen = len;
-                    if (stop) { window.__museReplyStopSeen = true; window.__museReplyGenerating = true; }
-                    return;
-                  }
-                  if (stop) {
-                    window.__museReplyStopSeen = true;
-                    window.__museReplyGenerating = true;
-                    window.__museReplyStable = 0;
-                    window.__museReplyGrowth = 0;
-                    window.__museReplyLastLen = len;
-                    return;
-                  }
-                  if (window.__museReplyGenerating && window.__museReplyStopSeen) { replyFinish(); return; }
-                  var growth = len - window.__museReplyLastLen;
-                  if (growth > 0) {
-                    window.__museReplyLastLen = len;
-                    window.__museReplyStable = 0;
-                    if (growth > 20) {
-                      window.__museReplyGrowth++;
-                      if (window.__museReplyGrowth >= 2) window.__museReplyGenerating = true;
-                    }
-                    return;
-                  }
-                  if (growth < 0) { window.__museReplyLastLen = len; window.__museReplyStable = 0; return; }
-                  if (window.__museReplyGenerating) {
-                    window.__museReplyStable++;
-                    if (window.__museReplyStable >= 2) replyFinish();
-                  } else {
-                    window.__museReplyGrowth = 0;
-                  }
-                }
-
-                function checkReplyThrottled() {
-                  var now = Date.now();
-                  if (now - window.__museReplyLastRun < 500) return;
-                  window.__museReplyLastRun = now;
-                  checkReplyState();
                 }
 
                 if (window.Notification && !window.__museNotifHooked) {
@@ -999,7 +1176,7 @@ class MuseWebViewManager {
                   window.Notification = function(title, opts) {
                     try {
                       var body = (opts && opts.body) ? String(opts.body) : String(title || '');
-                      if (!window.__museReplyGenerating && window.MuseContainerBridge && window.MuseContainerBridge.onIncomingMessage) {
+                      if (window.MuseContainerBridge && window.MuseContainerBridge.onIncomingMessage) {
                         window.MuseContainerBridge.onIncomingMessage(body.slice(0, 140));
                       }
                     } catch (e) {}
@@ -1013,8 +1190,10 @@ class MuseWebViewManager {
                   window.__musePageSettled = true;
                   detectIdentity();
                   detectPanelState();
-                  var msgs = document.querySelectorAll('[aria-label*="Assistant message" i], [data-testid*="assistant-message" i]');
+                  probeSessionOnce();
+                  var msgs = queryAssistantNodes();
                   window.__museLastAssistantCount = msgs.length;
+                  window.__museLastAssistantText = msgs.length > 0 ? extractCleanText(msgs[msgs.length - 1]) : '';
                 }, 2500);
 
                 var extTimer = null;
@@ -1024,15 +1203,11 @@ class MuseWebViewManager {
                     detectIdentity();
                     detectPanelState();
                     detectIncomingAssistant();
-                    checkReplyThrottled();
+                    checkBackgroundBodyDelta();
                   }, 600);
                 });
                 if (document.body) {
                   extObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
-                }
-                if (!window.__museReplyIntervalInstalled) {
-                  window.__museReplyIntervalInstalled = true;
-                  setInterval(checkReplyState, 1500);
                 }
               }
 

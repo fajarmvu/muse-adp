@@ -1,6 +1,5 @@
 package com.adpai.museadp.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,7 +16,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -26,7 +24,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -39,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -46,19 +44,27 @@ import androidx.compose.ui.unit.dp
 fun AddAccountSheet(
     suggestedLabel: String,
     onDismiss: () -> Unit,
-    onCreateAndOpen: (label: String, accentId: String) -> Unit
+    onCreateAndOpen: (label: String, accentId: String, avatarIconId: String) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var label by remember(suggestedLabel) { mutableStateOf(suggestedLabel) }
-    var selectedAccent by remember { mutableStateOf(AccentPreset.TEAL) }
+    var selectedAccent by remember { mutableStateOf(AccentPreset.CYAN) }
+    var selectedIcon by remember { mutableStateOf(AvatarIconPreset.INITIALS) }
     val trimmedLabel = label.trim()
+
+    val previewAccount = MuseAccount(
+        id = "preview",
+        label = trimmedLabel.ifEmpty { "M" },
+        accentId = selectedAccent.id,
+        avatarIconId = selectedIcon.id
+    )
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MuseColors.CanvasBg,
-        contentColor = MuseColors.Ink,
-        shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
+        containerColor = MuseColors.SurfaceWhite,
+        contentColor = MuseColors.TextPrimary,
+        shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
     ) {
         Column(
             modifier = Modifier
@@ -68,61 +74,114 @@ fun AddAccountSheet(
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = "Tambah Akun Muse AI",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MuseColors.Ink
-                )
-                Text(
-                    text = "Buat profil WebView baru yang terisolasi untuk login ke muse.ai.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MuseColors.TextSecondary
-                )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                AccountAvatar(account = previewAccount, size = 56.dp)
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "Tambah Akun Baru",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MuseColors.TextPrimary
+                    )
+                    Text(
+                        text = "Sesi WebView terisolasi untuk muse.ai",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MuseColors.TextSecondary
+                    )
+                }
             }
 
             OutlinedTextField(
                 value = label,
                 onValueChange = { if (it.length <= 32) label = it },
                 singleLine = true,
-                label = { Text("Nama / Label Akun") },
+                label = { Text("Nama Akun") },
                 placeholder = { Text("Contoh: Muse 1, Studio A", color = MuseColors.TextMuted) },
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = MuseColors.Teal,
+                    focusedBorderColor = MuseColors.Accent,
                     unfocusedBorderColor = MuseColors.BorderStrong,
-                    focusedContainerColor = MuseColors.SurfaceWhite,
-                    unfocusedContainerColor = MuseColors.SurfaceWhite,
-                    focusedTextColor = MuseColors.Ink,
-                    unfocusedTextColor = MuseColors.Ink,
-                    focusedLabelColor = MuseColors.Teal,
+                    focusedContainerColor = MuseColors.SurfaceSoft,
+                    unfocusedContainerColor = MuseColors.SurfaceSoft,
+                    focusedTextColor = MuseColors.TextPrimary,
+                    unfocusedTextColor = MuseColors.TextPrimary,
+                    focusedLabelColor = MuseColors.AccentText,
                     unfocusedLabelColor = MuseColors.TextSecondary,
-                    cursorColor = MuseColors.Teal
+                    cursorColor = MuseColors.Accent
                 ),
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Warna Aksen Profil",
+                    text = "Avatar Profil",
                     style = MaterialTheme.typography.labelLarge,
-                    color = MuseColors.Ink
+                    color = MuseColors.TextSecondary
                 )
-
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AvatarIconPreset.entries.forEach { preset ->
+                        val isSelected = preset == selectedIcon
+                        val vec = avatarPresetVector(preset)
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(42.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (isSelected) selectedAccent.color.copy(alpha = 0.16f) else MuseColors.SurfaceSoft)
+                                .border(
+                                    width = if (isSelected) 1.5.dp else 1.dp,
+                                    color = if (isSelected) selectedAccent.color else MuseColors.BorderSubtle,
+                                    shape = RoundedCornerShape(12.dp)
+                                )
+                                .clickable(role = Role.RadioButton) {
+                                    selectedIcon = preset
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (vec != null) {
+                                Icon(
+                                    imageVector = vec,
+                                    contentDescription = preset.label,
+                                    tint = if (isSelected) selectedAccent.color else MuseColors.TextSecondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            } else {
+                                Text(
+                                    text = previewAccount.initials,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (isSelected) selectedAccent.color else MuseColors.TextSecondary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Tema Gradien Kartu",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MuseColors.TextSecondary
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     AccentPreset.entries.forEach { preset ->
                         val isSelected = preset == selectedAccent
                         Box(
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(42.dp)
                                 .clip(CircleShape)
-                                .background(preset.color.copy(alpha = if (isSelected) 0.28f else 0.16f))
+                                .background(preset.color.copy(alpha = if (isSelected) 0.22f else 0.12f))
                                 .border(
-                                    width = if (isSelected) 2.5.dp else 1.dp,
-                                    color = if (isSelected) MuseColors.Ink else MuseColors.BorderSubtle,
+                                    width = if (isSelected) 2.dp else 1.dp,
+                                    color = if (isSelected) preset.color else MuseColors.BorderSubtle,
                                     shape = CircleShape
                                 )
                                 .clickable(role = Role.RadioButton) {
@@ -134,13 +193,13 @@ fun AddAccountSheet(
                                 Icon(
                                     imageVector = Icons.Rounded.Check,
                                     contentDescription = preset.label,
-                                    tint = MuseColors.Ink,
+                                    tint = preset.color,
                                     modifier = Modifier.size(18.dp)
                                 )
                             } else {
                                 Box(
                                     modifier = Modifier
-                                        .size(16.dp)
+                                        .size(14.dp)
                                         .clip(CircleShape)
                                         .background(preset.color)
                                 )
@@ -150,50 +209,23 @@ fun AddAccountSheet(
                 }
             }
 
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = MuseColors.TealBg,
-                border = BorderStroke(1.dp, MuseColors.TealSoft)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Lock,
-                        contentDescription = null,
-                        tint = MuseColors.TealInk,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = "Cookie, cache, dan sesi login dipisahkan sepenuhnya dari akun lain.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MuseColors.TealInk
-                    )
-                }
-            }
-
             Button(
-                onClick = { onCreateAndOpen(trimmedLabel, selectedAccent.id) },
+                onClick = { onCreateAndOpen(trimmedLabel, selectedAccent.id, selectedIcon.id) },
                 enabled = trimmedLabel.isNotEmpty(),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp),
+                    .height(50.dp),
                 shape = CircleShape,
-                border = BorderStroke(2.dp, MuseColors.Ink),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MuseColors.Yellow,
-                    contentColor = MuseColors.Ink,
-                    disabledContainerColor = MuseColors.SurfaceSand,
+                    containerColor = MuseColors.Accent,
+                    contentColor = Color.White,
+                    disabledContainerColor = MuseColors.SurfaceMuted,
                     disabledContentColor = MuseColors.TextMuted
                 )
             ) {
                 Text(
                     text = "Buat & Buka Muse AI",
-                    style = MaterialTheme.typography.labelLarge
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
                 )
             }
         }

@@ -4,7 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
 enum class AccountStatus(val label: String) {
-    ACTIVE("Sesi Aktif"),
+    ACTIVE("Aktif"),
     NEW("Baru")
 }
 
@@ -17,7 +17,8 @@ enum class AccountFilter(val label: String) {
 enum class HomeTab(val label: String) {
     ACCOUNTS("Akun"),
     MONITOR("Monitor"),
-    SESSIONS("Sesi")
+    GROUP_ROOM("Grup"),
+    SETTINGS("Pengaturan")
 }
 
 enum class AccentPreset(
@@ -25,16 +26,34 @@ enum class AccentPreset(
     val label: String,
     val color: Color
 ) {
-    TEAL("mint", "Teal", Color(0xFF2A7566)),
-    YELLOW("amber", "Yellow", Color(0xFFF6B531)),
-    PINK("coral", "Pink", Color(0xFFF4768B)),
-    LAVENDER("lavender", "Violet", Color(0xFF4F49C4)),
-    ORANGE("emerald", "Orange", Color(0xFFF59A5B)),
-    CYAN("cyan", "Sky", Color(0xFF0284C7));
+    ORANGE("emerald", "Oranye", Color(0xFFEC6619)),
+    TEAL("mint", "Hijau", Color(0xFF1F9D55)),
+    CYAN("cyan", "Biru", Color(0xFF2F7CF6)),
+    LAVENDER("lavender", "Ungu", Color(0xFF7C5CFC)),
+    PINK("coral", "Rose", Color(0xFFD9538F)),
+    YELLOW("amber", "Ochre", Color(0xFFB87314));
 
     companion object {
         fun fromId(id: String): AccentPreset =
-            entries.firstOrNull { it.id == id } ?: TEAL
+            entries.firstOrNull { it.id == id } ?: ORANGE
+    }
+}
+
+enum class AvatarIconPreset(
+    val id: String,
+    val label: String
+) {
+    INITIALS("initials", "Inisial"),
+    PERSON("person", "Profil"),
+    HEADPHONES("headphones", "Audio"),
+    WORK("work", "Kerja"),
+    CODE("code", "Kode"),
+    FACE("face", "Santai"),
+    BOLT("bolt", "Cepat");
+
+    companion object {
+        fun fromId(id: String?): AvatarIconPreset =
+            entries.firstOrNull { it.id == id } ?: INITIALS
     }
 }
 
@@ -55,17 +74,15 @@ data class MuseAccount(
     val id: String,
     val label: String,
     val status: AccountStatus = AccountStatus.NEW,
-    val accentId: String = AccentPreset.TEAL.id,
+    val accentId: String = AccentPreset.ORANGE.id,
+    val avatarPath: String? = null,
+    val avatarIconId: String = AvatarIconPreset.INITIALS.id,
     val lastOpenedText: String = "Belum dibuka",
     val targetUrl: String = MUSE_BASE_URL,
     val openCount: Int = 0,
     val totalSessionSeconds: Long = 0L,
     val lastOpenedEpochMs: Long = 0L,
     val usageQuota: MuseUsageQuota? = null,
-    // True bila sync kuota terakhir GAGAL (manual maupun otomatis).
-    // Dibersihkan saat sync berhasil. Dipakai untuk peringatan di kartu
-    // akun + Monitor, supaya kegagalan tidak diam saja.
-    val quotaSyncFailed: Boolean = false,
     val detectedName: String? = null,
     val vmState: String? = null,
     val vmName: String? = null,

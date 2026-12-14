@@ -54,44 +54,12 @@ object MuseNotificationHelper {
         val pendingIntent = buildAccountPendingIntent(context, accountId, requestCodeOffset = 100)
 
         val notification = NotificationCompat.Builder(context, CHANNEL_MESSAGES)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notif_muse)
             .setContentTitle("$accountLabel • Pesan Baru")
             .setContentText(contentText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(contentText))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setAutoCancel(true)
-            .setContentIntent(pendingIntent)
-            .build()
-
-        runCatching {
-            NotificationManagerCompat.from(context)
-                .notify(("msg_$accountId").hashCode(), notification)
-        }
-    }
-
-    /**
-     * "Muse selesai menjawab": pakai channel & id notifikasi yang sama dengan
-     * pesan masuk, supaya satu balasan tidak menghasilkan dua notifikasi —
-     * yang terakhir menggantikan yang sebelumnya.
-     */
-    fun showReplyDone(
-        context: Context,
-        accountId: String,
-        accountLabel: String,
-        preview: String
-    ) {
-        if (!canPostNotifications(context)) return
-        ensureChannels(context)
-
-        val contentText = preview.trim().ifEmpty { "Muse selesai menjawab di akun $accountLabel" }
-        val pendingIntent = buildAccountPendingIntent(context, accountId, requestCodeOffset = 100)
-
-        val notification = NotificationCompat.Builder(context, CHANNEL_MESSAGES)
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("$accountLabel • Selesai Menjawab")
-            .setContentText(contentText)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(contentText))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .build()
@@ -115,10 +83,11 @@ object MuseNotificationHelper {
         val pendingIntent = buildAccountPendingIntent(context, accountId, requestCodeOffset = 200)
 
         val notification = NotificationCompat.Builder(context, CHANNEL_APPROVALS)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notif_muse)
             .setContentTitle("$accountLabel • Approval Dibutuhkan")
             .setContentText(contentText)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .build()

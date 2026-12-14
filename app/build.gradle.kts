@@ -21,8 +21,8 @@ android {
         applicationId = "com.adpai.museadp"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "1.3.3"
+        versionCode = 8
+        versionName = "1.4.0"
     }
 
     signingConfigs {
@@ -36,6 +36,8 @@ android {
                 // openssl, tanpa keytool di sandbox). Default AGP adalah JKS,
                 // jadi tipe harus disebut eksplisit bila ada di properties.
                 keystoreProperties.getProperty("storeType")?.let { storeType = it }
+                enableV1Signing = true
+                enableV2Signing = true
             }
         }
     }
